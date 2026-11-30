@@ -42,7 +42,10 @@ class GembaPay_API {
 	}
 
 	/**
-	 * Create a payment request
+	 * Create a payment request: POST /api/merchant/payment-request. The backend reads exactly
+	 * orderId, amount, currency and description; it answers 201 with paymentUrl, amountUsd,
+	 * amountOriginal, currencyOriginal, exchangeRate, allowedMethods and expiresAt (24 hours).
+	 * Test or live is decided by the key prefix (gembapay_test_ / gembapay_live_).
 	 *
 	 * @param string $order_id    Order ID.
 	 * @param float  $amount      Amount.
@@ -54,7 +57,7 @@ class GembaPay_API {
 		$payload = array(
 			'orderId'     => $order_id,
 			'amount'      => floatval( $amount ),
-			'currency'    => $currency,
+			'currency'    => strtoupper( (string) $currency ),
 			'description' => $description,
 		);
 
@@ -64,16 +67,16 @@ class GembaPay_API {
 	/**
 	 * Refund a payment fully or partly (API key needs the "refunds:write" permission).
 	 *
-	 * @param string     $order_id        GembaPay order ID.
-	 * @param float|null $amount          Amount in the order currency; null refunds everything left.
+	 * @param string      $order_id        GembaPay order ID.
+	 * @param string|null $amount          Amount in the order currency (at most 2 decimals); null refunds everything left.
 	 * @param string     $reason          Reason shown to the customer where supported.
 	 * @param string     $idempotency_key Same key on a retry → the refund cannot happen twice.
 	 * @return array|WP_Error The refund object.
 	 */
 	public function create_refund( $order_id, $amount, $reason, $idempotency_key ) {
 		$payload = array( 'orderId' => $order_id );
-		if ( null !== $amount ) {
-			$payload['amount'] = number_format( (float) $amount, 2, '.', '' );
+		if ( null !== $amount && '' !== (string) $amount ) {
+			$payload['amount'] = (string) $amount;
 		}
 		if ( '' !== (string) $reason ) {
 			$payload['reason'] = substr( (string) $reason, 0, 500 );
@@ -147,7 +150,8 @@ class GembaPay_API {
 		$decoded     = json_decode( $body, true );
 
 		if ( $status_code < 200 || $status_code >= 300 ) {
-			$message = isset( $decoded['message'] ) ? $decoded['message'] : 'Unknown error';
+			// The backend answers errors as { error, code?, message?, details? }.
+			$message = isset( $decoded['message'] ) ? $decoded['message'] : 'HTTP ' . $status_code;
 			$message = isset( $decoded['error'] ) ? $decoded['error'] : $message;
 
 			return new WP_Error(
@@ -182,7 +186,8 @@ class GembaPay_API {
 		$signatures = array();
 		foreach ( array_map( 'trim', explode( ',', (string) $header ) ) as $part ) {
 			if ( 0 === strpos( $part, 't=' ) ) {
-				$timestamp = (int) substr( $part, 2 );
+				$t         = substr( $part, 2 );
+				$timestamp = ctype_digit( $t ) ? (int) $t : 0;
 			} elseif ( 0 === strpos( $part, 'v1=' ) ) {
 				$signatures[] = substr( $part, 3 );
 			}
@@ -201,7 +206,8 @@ class GembaPay_API {
 
 	/**
 	 * Verify the legacy X-GembaPay-Signature header (bare hex HMAC-SHA256 over the raw body, no
-	 * timestamp). Only used when a request carries no V2 header.
+	 * timestamp, so no replay protection). GembaPay still sends it next to V2; the webhook handler
+	 * does not accept it on its own (see GembaPay_Webhook::handle).
 	 *
 	 * @param string $payload   Raw payload.
 	 * @param string $signature Signature from header.

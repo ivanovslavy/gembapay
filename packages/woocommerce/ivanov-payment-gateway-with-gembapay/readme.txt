@@ -4,7 +4,7 @@ Tags: woocommerce, payment gateway, apple pay, google pay, paypal
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,7 +17,9 @@ Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Ap
 = Features =
 
 * **One checkout** - Cards (incl. Apple Pay, Google Pay and Link) via Stripe, and PayPal
-* **51+ currencies** - Set prices in your local currency
+* **70 currencies** - Set prices in your local currency
+* **Test mode** - Separate test and live API keys; test payments use the Stripe and PayPal sandboxes
+* **Block checkout** - Works with the WooCommerce Cart and Checkout blocks and the classic checkout
 * **Direct settlement** - Funds settle straight into your own Stripe or PayPal account
 * **Low fees** - 1% + €0.20 for cards and PayPal
 * **Refunds from WooCommerce** - Full and partial refunds with the standard Refund button
@@ -30,14 +32,17 @@ Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Ap
 1. The customer selects GembaPay at checkout
 2. The customer is redirected to the secure GembaPay checkout page
 3. The customer pays by card, Apple Pay, Google Pay or PayPal
-4. The customer returns to your shop
-5. The order is updated automatically by a signed webhook
+4. GembaPay shows its own payment confirmation page (GembaPay does not redirect the customer back to the shop)
+5. The order is marked paid by a signed webhook and WooCommerce sends the customer the usual order email
+
+The payment request stays payable for 24 hours; the plugin keeps WooCommerce from cancelling the unpaid order before then. With the payment.expired webhook switched on, an order that was never paid is cancelled when the request expires.
 
 = Requirements =
 
 * WooCommerce 7.0 or higher
 * PHP 8.0 or higher
-* A GembaPay merchant account with approved KYC
+* A GembaPay merchant account with Stripe and/or PayPal connected (also needed in test mode)
+* Approved KYC for live payments (test keys work without it)
 * SSL certificate (HTTPS)
 
 == Installation ==
@@ -58,20 +63,21 @@ Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Ap
 = Configuration =
 
 1. Go to WooCommerce > Settings > Payments and open "GembaPay"
-2. Enable the payment method and enter your GembaPay API key and webhook secret
-3. Copy the Webhook URL shown on that page into your GembaPay dashboard (Settings > Webhook Settings)
-4. In the GembaPay dashboard under Webhooks, switch on payment.refunded, payment.expired, dispute.created and dispute.closed (payment.completed is always on)
-5. To refund from WooCommerce, give your API key the "refunds:write" permission (GembaPay dashboard > API Keys > Permissions)
+2. Enable the payment method and enter your GembaPay test API key (gembapay_test_...) and/or live API key (gembapay_live_...), and the webhook secret (whsec_...)
+3. Tick "Test mode" to take sandbox payments with the test key; untick it to go live
+4. Copy the Webhook URL shown on that page into your GembaPay dashboard (Webhooks)
+5. In the GembaPay dashboard under Webhooks, switch on payment.refunded, payment.expired, dispute.created and dispute.closed (payment.completed is always on)
+6. To refund from WooCommerce, give your API keys the "refunds:write" permission (GembaPay dashboard > API Keys > Permissions)
 
 == Frequently Asked Questions ==
 
 = Do I need a GembaPay account? =
 
-Yes. Register at gembapay.com and complete KYC verification to get your API key.
+Yes. Register at gembapay.com. Test API keys work right away; live keys need approved KYC verification.
 
 = What currencies are supported? =
 
-GembaPay supports 51+ currencies for pricing. Customers are charged in the currency supported by the chosen payment provider.
+GembaPay supports 70 currencies for pricing. Customers are charged in the currency supported by the chosen payment provider.
 
 = Where does the money go? =
 
@@ -92,7 +98,15 @@ With dispute webhooks switched on, a processing or completed order is put on hol
 
 = Is it secure? =
 
-Yes. Card details never reach your shop: they are entered on the GembaPay / Stripe checkout page. Every webhook is signed with your webhook secret and a timestamp, and the plugin rejects unsigned, altered or replayed webhooks.
+Yes. Card details never reach your shop: they are entered on the GembaPay / Stripe checkout page. Every webhook is signed with your webhook secret and a timestamp (X-GembaPay-Signature-V2), and the plugin rejects unsigned, altered or replayed (older than 5 minutes) webhooks.
+
+= Does the customer come back to my shop after paying? =
+
+No. GembaPay shows its own confirmation page and does not redirect back. The order is updated by the webhook within seconds, and WooCommerce emails the customer the order confirmation.
+
+= How do I rotate the webhook secret? =
+
+Rotate it in the GembaPay dashboard and paste the new secret into the plugin settings. For 24 hours GembaPay signs every webhook with both the new and the old secret, so nothing is lost while you switch.
 
 == External services ==
 
@@ -117,6 +131,16 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 4. Order details with transaction info
 
 == Changelog ==
+
+= 1.4.0 =
+* New: Test mode with separate test and live API keys. Test orders are refunded with the test key, live orders with the live key; a key with the wrong prefix is refused on save. Settings from 1.3.x with a test key are moved to the test key field automatically.
+* New: WooCommerce Cart and Checkout blocks support.
+* New: unpaid GembaPay orders are not auto-cancelled by WooCommerce while the GembaPay payment request (24 hours) can still be paid.
+* Security: webhooks must carry X-GembaPay-Signature-V2 (GembaPay sends it on every webhook); the legacy signature alone is refused. A test payment never completes a live order.
+* Fix: a partial refund made from WooCommerce was recorded twice, because GembaPay sends the payment.refunded webhook before it answers the refund request.
+* Fix: refunds use the payment that was actually completed when the customer started paying more than once; a second payment for an already paid order adds a note.
+* Fix: the customer is no longer told they return to the shop; the readme describes the real flow (GembaPay confirmation page, order updated by webhook).
+* Customers see a generic message when the payment cannot be started; the GembaPay error (e.g. NO_PAYMENT_METHOD) goes to the order note and the log.
 
 = 1.3.0 =
 * New: refunds from the WooCommerce order screen (full and partial) through the GembaPay API.
@@ -146,6 +170,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.4.0 =
+Test mode with separate keys, block checkout support, stricter webhook signatures and a fix for partial refunds being recorded twice. Recommended update.
 
 = 1.3.0 =
 Refunds from WooCommerce, automatic refund/expiry/dispute updates, payment method on the order and replay-protected webhooks. Recommended update.

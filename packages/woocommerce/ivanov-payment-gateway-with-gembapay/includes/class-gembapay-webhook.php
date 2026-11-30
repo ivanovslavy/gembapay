@@ -12,7 +12,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * Endpoint: /wc-api/gembapay_webhook/
  * Handles: payment.completed, payment.refunded, payment.failed, payment.expired,
- *          dispute.created, dispute.closed. Everything else is acknowledged and ignored.
+ *          dispute.created, dispute.closed (the event names of the GembaPay backend,
+ *          config/webhookEvents.js). Everything else is acknowledged and ignored.
+ * Order status mapping:
+ *   payment.completed → processing/completed (payment_complete), on-hold if amount, currency or mode differ
+ *   payment.refunded  → WooCommerce refund (full refund → refunded)
+ *   payment.failed    → note only (the customer may still pay)
+ *   payment.expired   → cancelled (never a paid order)
+ *   dispute.created   → on-hold; dispute.closed → previous status when won, note when lost
  */
 class GembaPay_Webhook {
 
@@ -45,13 +52,22 @@ class GembaPay_Webhook {
 		$signature    = isset( $_SERVER['HTTP_X_GEMBAPAY_SIGNATURE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_GEMBAPAY_SIGNATURE'] ) ) : '';
 		$secret       = $gateway->get_webhook_secret();
 
-		// Signature-V2 (timestamped, replay-protected) whenever GembaPay sent it; legacy only without it.
-		$valid = '' !== $signature_v2
-			? GembaPay_API::verify_webhook_signature_v2( $payload, $signature_v2, $secret )
-			: GembaPay_API::verify_webhook_signature( $payload, $signature, $secret );
+		if ( '' === $secret ) {
+			self::log( 'Webhook refused: no webhook secret configured (WooCommerce → Settings → Payments → GembaPay)' );
+			self::send_response( 401, 'Webhook secret not configured' );
+			return;
+		}
+
+		// GembaPay signs every webhook with X-GembaPay-Signature-V2 (timestamped, replay-protected).
+		// The legacy header alone is accepted only if a site opts in with this filter.
+		if ( '' !== $signature_v2 ) {
+			$valid = GembaPay_API::verify_webhook_signature_v2( $payload, $signature_v2, $secret );
+		} else {
+			$valid = apply_filters( 'gembapay_accept_legacy_signature', false ) && GembaPay_API::verify_webhook_signature( $payload, $signature, $secret );
+		}
 
 		if ( ! $valid ) {
-			self::log( 'Invalid webhook signature' );
+			self::log( '' === $signature_v2 ? 'Webhook refused: no X-GembaPay-Signature-V2 header' : 'Invalid webhook signature (wrong secret, altered body or timestamp older than 5 minutes)' );
 			self::send_response( 401, 'Invalid signature' );
 			return;
 		}
@@ -108,7 +124,7 @@ class GembaPay_Webhook {
 
 		switch ( $event ) {
 			case 'payment.completed':
-				self::handle_payment_completed( $order, $payment );
+				self::handle_payment_completed( $order, $payment, $data );
 				break;
 			case 'payment.refunded':
 				self::handle_payment_refunded( $order, $data );
@@ -144,10 +160,35 @@ class GembaPay_Webhook {
 	 *
 	 * @param WC_Order $order   Order object.
 	 * @param array    $payment Payment data.
+	 * @param array    $data    Whole event.
 	 */
-	private static function handle_payment_completed( $order, $payment ) {
+	private static function handle_payment_completed( $order, $payment, $data ) {
+		$paid_id = sanitize_text_field( (string) $payment['orderId'] );
+
 		if ( $order->is_paid() ) {
+			$first = $order->get_meta( '_gembapay_paid_order_id' );
+			if ( $first && $first !== $paid_id ) {
+				// The customer paid a second checkout of the same order (e.g. two tabs).
+				$order->add_order_note(
+					sprintf(
+						/* translators: 1: GembaPay order id of the second payment, 2: first one */
+						__( 'GembaPay: a SECOND payment was completed for this order (%1$s; the order was already paid with %2$s). Refund the duplicate in the GembaPay dashboard.', 'ivanov-payment-gateway-with-gembapay' ),
+						$paid_id,
+						$first
+					)
+				);
+			}
 			self::log( 'Order ' . $order->get_id() . ' already paid' );
+			return;
+		}
+
+		// A test payment must never complete a live order (and the other way round).
+		$order_mode = $order->get_meta( '_gembapay_mode' );
+		if ( isset( $data['testMode'] ) && $order_mode && ( (bool) $data['testMode'] ) !== ( 'test' === $order_mode ) ) {
+			$order->update_status(
+				'on-hold',
+				__( 'GembaPay payment received, but its test/live mode does not match this order. Check before fulfilling.', 'ivanov-payment-gateway-with-gembapay' )
+			);
 			return;
 		}
 
@@ -164,6 +205,7 @@ class GembaPay_Webhook {
 			'_gembapay_provider'       => isset( $payment['paymentProvider'] ) ? sanitize_text_field( $payment['paymentProvider'] ) : '',
 			'_gembapay_payment_method' => isset( $payment['paymentMethod'] ) ? sanitize_text_field( (string) $payment['paymentMethod'] ) : '',
 			'_gembapay_usd_amount'     => isset( $payment['usdAmount'] ) ? sanitize_text_field( (string) $payment['usdAmount'] ) : '',
+			'_gembapay_paid_order_id'  => $paid_id,
 		);
 		foreach ( $fields as $key => $value ) {
 			if ( '' !== $value ) {
@@ -223,6 +265,23 @@ class GembaPay_Webhook {
 
 		if ( '' === $id || in_array( $id, $known, true ) ) {
 			return;
+		}
+
+		// A refund started from this shop: GembaPay sends this webhook before it answers our refund
+		// request, so the WooCommerce refund already exists — only link the id, never record it twice.
+		$pending = GembaPay_Gateway::prune_pending_refunds( (array) $order->get_meta( '_gembapay_refunds_pending' ) );
+		if ( isset( $refund['source'] ) && 'api' === $refund['source'] ) {
+			foreach ( $pending as $key => $p ) {
+				if ( null === $p['amount'] || abs( (float) $p['amount'] - $amount ) < 0.005 ) {
+					unset( $pending[ $key ] );
+					$known[] = $id;
+					$order->update_meta_data( '_gembapay_refunds_pending', $pending );
+					$order->update_meta_data( '_gembapay_refund_ids', array_values( array_unique( $known ) ) );
+					$order->save();
+					self::log( 'Order ' . $order->get_id() . ' refund ' . $id . ' (started in WooCommerce) confirmed' );
+					return;
+				}
+			}
 		}
 
 		$reason = isset( $refund['reason'] ) && $refund['reason'] ? sanitize_text_field( $refund['reason'] ) : __( 'Refunded via GembaPay', 'ivanov-payment-gateway-with-gembapay' );

@@ -13,21 +13,41 @@ defined( 'ABSPATH' ) || exit;
 class GembaPay_Gateway extends WC_Payment_Gateway {
 
 	/**
-	 * API instance
-	 *
-	 * @var GembaPay_API|null
+	 * How long a refund started from WooCommerce waits for its own payment.refunded webhook (seconds).
+	 * GembaPay sends that webhook before it answers the refund request.
 	 */
-	private $api = null;
+	const REFUND_PENDING_TTL = 600;
 
 	/**
-	 * API key
+	 * API instances by mode.
+	 *
+	 * @var GembaPay_API[]
+	 */
+	private $apis = array();
+
+	/**
+	 * Live API key (gembapay_live_…).
 	 *
 	 * @var string
 	 */
 	public $api_key = '';
 
 	/**
-	 * Webhook secret
+	 * Test API key (gembapay_test_…).
+	 *
+	 * @var string
+	 */
+	public $test_api_key = '';
+
+	/**
+	 * Test mode on.
+	 *
+	 * @var bool
+	 */
+	public $testmode = false;
+
+	/**
+	 * Webhook secret (one per GembaPay account, used for test and live).
 	 *
 	 * @var string
 	 */
@@ -53,11 +73,21 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 		$this->title          = $this->get_option( 'title' );
 		$this->description    = $this->get_option( 'description' );
 		$this->enabled        = $this->get_option( 'enabled' );
-		$this->api_key        = $this->get_option( 'api_key' );
-		$this->webhook_secret = $this->get_option( 'webhook_secret' );
+		$this->api_key        = trim( (string) $this->get_option( 'api_key' ) );
+		$this->test_api_key   = trim( (string) $this->get_option( 'test_api_key' ) );
+		$this->webhook_secret = trim( (string) $this->get_option( 'webhook_secret' ) );
 
-		if ( ! empty( $this->api_key ) ) {
-			$this->api = new GembaPay_API( $this->api_key );
+		if ( isset( $this->settings['testmode'] ) ) {
+			$this->testmode = 'yes' === $this->settings['testmode'];
+		} elseif ( 0 === strpos( $this->api_key, 'gembapay_test_' ) ) {
+			// Settings saved by 1.3.x and earlier had one key field; a test key there means test mode.
+			// Shown that way on the settings form too, so saving it keeps the key.
+			$this->testmode                 = true;
+			$this->test_api_key             = $this->api_key;
+			$this->api_key                  = '';
+			$this->settings['testmode']     = 'yes';
+			$this->settings['test_api_key'] = $this->test_api_key;
+			$this->settings['api_key']      = '';
 		}
 
 		add_action( 'woocommerce_update_options_payment_gateways_' . $this->id, array( $this, 'process_admin_options' ) );
@@ -90,26 +120,37 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 				'default'     => __( 'Pay securely with your card, Apple Pay, Google Pay or PayPal.', 'ivanov-payment-gateway-with-gembapay' ),
 				'desc_tip'    => true,
 			),
-			'api_key'         => array(
-				'title'       => __( 'API Key', 'ivanov-payment-gateway-with-gembapay' ),
+			'testmode'        => array(
+				'title'       => __( 'Test mode', 'ivanov-payment-gateway-with-gembapay' ),
+				'type'        => 'checkbox',
+				'label'       => __( 'Use the test API key (Stripe and PayPal sandboxes, nothing is charged)', 'ivanov-payment-gateway-with-gembapay' ),
+				'default'     => 'no',
+				'description' => __( 'Test keys work without KYC. Test card: 4242 4242 4242 4242, any future date, any CVC.', 'ivanov-payment-gateway-with-gembapay' ),
+			),
+			'test_api_key'    => array(
+				'title'       => __( 'Test API key', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'password',
-				'description' => __( 'Your GembaPay API key from the merchant dashboard. To refund from WooCommerce, give the key the "refunds:write" permission (GembaPay dashboard → API Keys → Permissions).', 'ivanov-payment-gateway-with-gembapay' ),
+				'description' => __( 'Starts with gembapay_test_. GembaPay dashboard → API Keys.', 'ivanov-payment-gateway-with-gembapay' ),
 				'default'     => '',
-				'desc_tip'    => false,
+			),
+			'api_key'         => array(
+				'title'       => __( 'Live API key', 'ivanov-payment-gateway-with-gembapay' ),
+				'type'        => 'password',
+				'description' => __( 'Starts with gembapay_live_ and works once your KYC is approved. To refund from WooCommerce, give the key (test and live) the "refunds:write" permission (GembaPay dashboard → API Keys → Permissions).', 'ivanov-payment-gateway-with-gembapay' ),
+				'default'     => '',
 			),
 			'webhook_secret'  => array(
-				'title'       => __( 'Webhook Secret', 'ivanov-payment-gateway-with-gembapay' ),
+				'title'       => __( 'Webhook secret', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'password',
-				'description' => __( 'Your webhook secret for verifying payment notifications.', 'ivanov-payment-gateway-with-gembapay' ),
+				'description' => __( 'GembaPay dashboard → Webhooks (starts with whsec_). The same secret signs test and live webhooks. After you rotate it, GembaPay keeps signing with the old one too for 24 hours — paste the new one here within that time.', 'ivanov-payment-gateway-with-gembapay' ),
 				'default'     => '',
-				'desc_tip'    => true,
 			),
 			'webhook_url'     => array(
 				'title'       => __( 'Webhook URL', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'title',
 				'description' => sprintf(
 					/* translators: %s: webhook URL */
-					__( 'Add this URL to your GembaPay merchant dashboard (Settings → Webhook Settings): %s In the dashboard under Webhooks, also switch on payment.refunded, payment.expired, dispute.created and dispute.closed so refunds, expired payments and disputes show up on the order.', 'ivanov-payment-gateway-with-gembapay' ),
+					__( 'Add this URL to your GembaPay merchant dashboard (Webhooks): %s In the dashboard, also switch on payment.refunded, payment.expired, dispute.created and dispute.closed so refunds, expired payments and disputes show up on the order (payment.completed is always on).', 'ivanov-payment-gateway-with-gembapay' ),
 					// WooCommerce builds the right URL for both pretty and plain permalinks.
 					'<br><code>' . esc_url( WC()->api_request_url( 'gembapay_webhook' ) ) . '</code><br>'
 				),
@@ -117,7 +158,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			'payment_methods' => array(
 				'title'       => __( 'Accepted Payment Methods', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'title',
-				'description' => __( 'Cards, Apple Pay, Google Pay and Link (via Stripe), and PayPal.', 'ivanov-payment-gateway-with-gembapay' ),
+				'description' => __( 'Cards, Apple Pay, Google Pay and Link (via Stripe), and PayPal — whatever you connected in the GembaPay dashboard. After paying, the customer sees the GembaPay confirmation page; the order is updated by the webhook and WooCommerce emails the customer.', 'ivanov-payment-gateway-with-gembapay' ),
 			),
 			'debug'           => array(
 				'title'       => __( 'Debug Log', 'ivanov-payment-gateway-with-gembapay' ),
@@ -130,31 +171,138 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	}
 
 	/**
+	 * Validate the test key prefix (the backend decides the mode by the prefix).
+	 *
+	 * @param string $key   Field key.
+	 * @param string $value Posted value.
+	 * @return string
+	 */
+	public function validate_test_api_key_field( $key, $value ) {
+		$value = trim( sanitize_text_field( (string) $value ) );
+		if ( '' !== $value && 0 !== strpos( $value, 'gembapay_test_' ) ) {
+			WC_Admin_Settings::add_error( __( 'GembaPay: the test API key must start with gembapay_test_. The previous value was kept.', 'ivanov-payment-gateway-with-gembapay' ) );
+			return (string) $this->get_option( $key );
+		}
+		return $value;
+	}
+
+	/**
+	 * Validate the live key prefix.
+	 *
+	 * @param string $key   Field key.
+	 * @param string $value Posted value.
+	 * @return string
+	 */
+	public function validate_api_key_field( $key, $value ) {
+		$value = trim( sanitize_text_field( (string) $value ) );
+		if ( '' === $value ) {
+			return $value;
+		}
+		if ( 0 === strpos( $value, 'gembapay_test_' ) ) {
+			WC_Admin_Settings::add_error( __( 'GembaPay: that is a test key — enter it as the Test API key and switch on Test mode. The live key field was left unchanged.', 'ivanov-payment-gateway-with-gembapay' ) );
+			$old = (string) $this->get_option( $key );
+			return 0 === strpos( $old, 'gembapay_test_' ) ? '' : $old;
+		}
+		if ( 0 !== strpos( $value, 'gembapay_' ) ) {
+			WC_Admin_Settings::add_error( __( 'GembaPay: the live API key must start with gembapay_live_. The previous value was kept.', 'ivanov-payment-gateway-with-gembapay' ) );
+			return (string) $this->get_option( $key );
+		}
+		return $value;
+	}
+
+	/**
+	 * Validate the webhook secret.
+	 *
+	 * @param string $key   Field key.
+	 * @param string $value Posted value.
+	 * @return string
+	 */
+	public function validate_webhook_secret_field( $key, $value ) {
+		return trim( sanitize_text_field( (string) $value ) );
+	}
+
+	/**
+	 * Key for a mode.
+	 *
+	 * @param string|null $mode "test", "live" or null for the current setting.
+	 * @return string
+	 */
+	public function get_api_key_for( $mode = null ) {
+		if ( null === $mode ) {
+			$mode = $this->testmode ? 'test' : 'live';
+		}
+		return 'test' === $mode ? $this->test_api_key : $this->api_key;
+	}
+
+	/**
+	 * API client for a mode.
+	 *
+	 * @param string|null $mode "test", "live" or null for the current setting.
+	 * @return GembaPay_API|null
+	 */
+	public function get_api( $mode = null ) {
+		$key = $this->get_api_key_for( $mode );
+		if ( '' === $key ) {
+			return null;
+		}
+		if ( ! isset( $this->apis[ $key ] ) ) {
+			$this->apis[ $key ] = new GembaPay_API( $key );
+		}
+		return $this->apis[ $key ];
+	}
+
+	/**
 	 * Check if gateway is available
 	 *
 	 * @return bool
 	 */
 	public function is_available() {
-		if ( 'yes' !== $this->enabled || empty( $this->api_key ) ) {
+		if ( 'yes' !== $this->enabled || '' === $this->get_api_key_for() ) {
 			return false;
 		}
 		return parent::is_available();
 	}
 
 	/**
-	 * Process the payment
+	 * Description shown at checkout (with a test-mode hint).
+	 *
+	 * @return string
+	 */
+	public function get_checkout_description() {
+		$description = (string) $this->get_description();
+		if ( $this->testmode ) {
+			$description = trim( $description . ' ' . __( 'TEST MODE: use the test card 4242 4242 4242 4242 — nothing is charged.', 'ivanov-payment-gateway-with-gembapay' ) );
+		}
+		return $description;
+	}
+
+	/**
+	 * Classic checkout: payment box.
+	 */
+	public function payment_fields() {
+		$description = $this->get_checkout_description();
+		if ( '' !== $description ) {
+			echo wp_kses_post( wpautop( wptexturize( $description ) ) );
+		}
+	}
+
+	/**
+	 * Process the payment: create the GembaPay payment request and redirect to its checkout.
 	 *
 	 * @param int $order_id Order ID.
 	 * @return array
 	 */
 	public function process_payment( $order_id ) {
 		$order = wc_get_order( $order_id );
+		$mode  = $this->testmode ? 'test' : 'live';
+		$api   = $this->get_api( $mode );
 
-		if ( ! $order || ! $this->api ) {
-			wc_add_notice( __( 'Order not found.', 'ivanov-payment-gateway-with-gembapay' ), 'error' );
+		if ( ! $order || ! $api ) {
+			wc_add_notice( __( 'This payment method is not available right now. Please choose another one.', 'ivanov-payment-gateway-with-gembapay' ), 'error' );
 			return array( 'result' => 'failure' );
 		}
 
+		// A fresh GembaPay order id per attempt: GembaPay refuses a reused orderId (409), in test and live.
 		$gembapay_order_id = GembaPay_API::generate_order_id( $order_id );
 
 		// Every GembaPay id this order ever had (a customer may start paying more than once).
@@ -162,9 +310,10 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 		$all_ids[] = $gembapay_order_id;
 		$order->update_meta_data( '_gembapay_order_id', $gembapay_order_id );
 		$order->update_meta_data( '_gembapay_order_ids', array_slice( array_values( array_unique( $all_ids ) ), -20 ) );
+		$order->update_meta_data( '_gembapay_mode', $mode );
 		$order->save();
 
-		$response = $this->api->create_payment(
+		$response = $api->create_payment(
 			$gembapay_order_id,
 			$order->get_total(),
 			$order->get_currency(),
@@ -175,44 +324,51 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			)
 		);
 
-		if ( is_wp_error( $response ) ) {
-			$this->log( 'Payment creation failed: ' . $response->get_error_message() );
-			wc_add_notice(
-				__( 'Payment error: ', 'ivanov-payment-gateway-with-gembapay' ) . $response->get_error_message(),
-				'error'
+		if ( is_wp_error( $response ) || empty( $response['paymentUrl'] ) ) {
+			$message = is_wp_error( $response ) ? $response->get_error_message() : 'No paymentUrl in the response';
+			$data    = is_wp_error( $response ) ? $response->get_error_data() : array();
+			$code    = is_array( $data ) && ! empty( $data['code'] ) ? ' [' . $data['code'] . ']' : '';
+			$this->log( 'Payment creation failed for order ' . $order_id . ': ' . $message . $code, 'error' );
+			$order->add_order_note(
+				/* translators: %s: error from GembaPay */
+				sprintf( __( 'GembaPay could not create the payment: %s', 'ivanov-payment-gateway-with-gembapay' ), sanitize_text_field( $message . $code ) )
 			);
+			wc_add_notice( __( 'The payment could not be started. Please try again or choose another payment method.', 'ivanov-payment-gateway-with-gembapay' ), 'error' );
 			return array( 'result' => 'failure' );
 		}
 
-		if ( empty( $response['paymentUrl'] ) ) {
-			$this->log( 'Payment URL not received' );
-			wc_add_notice( __( 'Payment error: Could not create payment.', 'ivanov-payment-gateway-with-gembapay' ), 'error' );
-			return array( 'result' => 'failure' );
-		}
-
+		$expires = ! empty( $response['expiresAt'] ) ? strtotime( (string) $response['expiresAt'] ) : false;
 		$order->update_meta_data( '_gembapay_payment_url', esc_url_raw( $response['paymentUrl'] ) );
 		$order->update_meta_data( '_gembapay_amount_usd', isset( $response['amountUsd'] ) ? sanitize_text_field( (string) $response['amountUsd'] ) : '' );
+		$order->update_meta_data( '_gembapay_expires_at', $expires ? (int) $expires : time() + DAY_IN_SECONDS );
 		$order->save();
 
-		$order->update_status( 'pending', __( 'Awaiting GembaPay payment.', 'ivanov-payment-gateway-with-gembapay' ) );
+		$order->update_status(
+			'pending',
+			'test' === $mode
+				? __( 'Awaiting GembaPay payment (TEST MODE).', 'ivanov-payment-gateway-with-gembapay' )
+				: __( 'Awaiting GembaPay payment.', 'ivanov-payment-gateway-with-gembapay' )
+		);
 
 		// No cart outside a browser checkout (REST, cron, CLI).
 		if ( WC()->cart ) {
 			WC()->cart->empty_cart();
 		}
 
-		$this->log( 'Payment created for order ' . $order_id );
+		$this->log( 'Payment ' . $gembapay_order_id . ' (' . $mode . ') created for order ' . $order_id );
 
 		return array(
 			'result'   => 'success',
-			'redirect' => $response['paymentUrl'],
+			'redirect' => esc_url_raw( $response['paymentUrl'] ),
 		);
 	}
 
 	/**
 	 * Refund through the GembaPay API (full or partial). The API key needs "refunds:write".
-	 * The GembaPay refund id is remembered on the order so the payment.refunded webhook for this
-	 * same refund is not recorded a second time.
+	 *
+	 * GembaPay delivers the payment.refunded webhook for this refund BEFORE it answers this request,
+	 * so the refund is announced on the order first (_gembapay_refunds_pending); the webhook handler
+	 * recognises it and does not record it a second time.
 	 *
 	 * @param int    $order_id Order ID.
 	 * @param float  $amount   Amount to refund.
@@ -221,21 +377,54 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	 */
 	public function process_refund( $order_id, $amount = null, $reason = '' ) {
 		$order = wc_get_order( $order_id );
-		if ( ! $order || ! $this->api ) {
-			return new WP_Error( 'gembapay_refund_error', __( 'GembaPay is not configured.', 'ivanov-payment-gateway-with-gembapay' ) );
+		if ( ! $order ) {
+			return new WP_Error( 'gembapay_refund_error', __( 'Order not found.', 'ivanov-payment-gateway-with-gembapay' ) );
 		}
-		$gembapay_order_id = $order->get_meta( '_gembapay_order_id' );
-		// Whether the amount is still refundable is decided by GembaPay (it returns a clear error).
+		// The payment that was actually completed; older orders only know the last attempt.
+		$gembapay_order_id = $order->get_meta( '_gembapay_paid_order_id' );
+		if ( ! $gembapay_order_id ) {
+			$gembapay_order_id = $order->get_meta( '_gembapay_order_id' );
+		}
 		if ( ! $gembapay_order_id ) {
 			return new WP_Error( 'gembapay_refund_error', __( 'This order has no completed GembaPay payment to refund.', 'ivanov-payment-gateway-with-gembapay' ) );
 		}
+		// A test payment can only be refunded with the test key, a live one with the live key.
+		$mode = $order->get_meta( '_gembapay_mode' );
+		$api  = $this->get_api( $mode ? $mode : null );
+		if ( ! $api ) {
+			return new WP_Error(
+				'gembapay_refund_error',
+				'test' === $mode
+					? __( 'Enter the GembaPay test API key to refund this test order.', 'ivanov-payment-gateway-with-gembapay' )
+					: __( 'Enter the GembaPay live API key to refund this order.', 'ivanov-payment-gateway-with-gembapay' )
+			);
+		}
+
+		$amount_str = null === $amount ? null : wc_format_decimal( $amount, wc_get_price_decimals() );
 
 		// WooCommerce has already created the refund record when it calls us: the number of refunds
 		// on the order + the amount make a key that is stable if the same request is retried.
-		$idempotency_key = sprintf( 'wc-%d-%d-%s', $order->get_id(), count( $order->get_refunds() ), number_format( (float) $amount, 2, '.', '' ) );
-		$refund          = $this->api->create_refund( $gembapay_order_id, null === $amount ? null : (float) $amount, (string) $reason, $idempotency_key );
+		$idempotency_key = sprintf( 'wc-%d-%d-%s', $order->get_id(), count( $order->get_refunds() ), null === $amount_str ? 'all' : $amount_str );
+
+		$pending                     = self::prune_pending_refunds( (array) $order->get_meta( '_gembapay_refunds_pending' ) );
+		$pending[ $idempotency_key ] = array(
+			'amount' => null === $amount_str ? null : (float) $amount_str,
+			'at'     => time(),
+		);
+		$order->update_meta_data( '_gembapay_refunds_pending', $pending );
+		$order->save();
+
+		$refund = $api->create_refund( $gembapay_order_id, $amount_str, (string) $reason, $idempotency_key );
+
+		// Reload: the webhook for this refund was processed by another request in the meantime.
+		$order = wc_get_order( $order_id );
+		$order->read_meta_data( true );
+		$pending = (array) $order->get_meta( '_gembapay_refunds_pending' );
+		unset( $pending[ $idempotency_key ] );
+		$order->update_meta_data( '_gembapay_refunds_pending', self::prune_pending_refunds( $pending ) );
 
 		if ( is_wp_error( $refund ) ) {
+			$order->save();
 			$data = $refund->get_error_data();
 			$code = is_array( $data ) && isset( $data['code'] ) ? $data['code'] : '';
 			$this->log( 'Refund failed for order ' . $order_id . ': ' . $refund->get_error_message(), 'error' );
@@ -255,15 +444,31 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			sprintf(
 				/* translators: 1: amount, 2: currency, 3: refund status, 4: GembaPay refund id */
 				__( 'Refunded %1$s %2$s via GembaPay (status: %3$s, refund ID: %4$s).', 'ivanov-payment-gateway-with-gembapay' ),
-				isset( $refund['amount'] ) ? $refund['amount'] : $amount,
-				isset( $refund['currency'] ) ? $refund['currency'] : $order->get_currency(),
-				isset( $refund['status'] ) ? $refund['status'] : '',
-				isset( $refund['id'] ) ? $refund['id'] : ''
+				isset( $refund['amount'] ) ? sanitize_text_field( (string) $refund['amount'] ) : $amount_str,
+				isset( $refund['currency'] ) ? sanitize_text_field( (string) $refund['currency'] ) : $order->get_currency(),
+				isset( $refund['status'] ) ? sanitize_text_field( (string) $refund['status'] ) : '',
+				isset( $refund['id'] ) ? sanitize_text_field( (string) $refund['id'] ) : ''
 			)
 		);
 		$order->save();
 		$this->log( 'Refund ' . ( isset( $refund['id'] ) ? $refund['id'] : '' ) . ' created for order ' . $order_id );
 		return true;
+	}
+
+	/**
+	 * Drop announced refunds older than REFUND_PENDING_TTL.
+	 *
+	 * @param array $pending Pending refunds keyed by idempotency key.
+	 * @return array
+	 */
+	public static function prune_pending_refunds( $pending ) {
+		$now = time();
+		return array_filter(
+			$pending,
+			function ( $p ) use ( $now ) {
+				return is_array( $p ) && isset( $p['at'] ) && $now - (int) $p['at'] < self::REFUND_PENDING_TTL;
+			}
+		);
 	}
 
 	/**
@@ -273,7 +478,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	 * @return string
 	 */
 	public static function payment_method_label( $order ) {
-		$labels = array(
+		$labels   = array(
 			'card'       => __( 'Card', 'ivanov-payment-gateway-with-gembapay' ),
 			'apple_pay'  => 'Apple Pay',
 			'google_pay' => 'Google Pay',
@@ -291,7 +496,9 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	}
 
 	/**
-	 * Output for the order received page
+	 * Output for the order received page. GembaPay does not redirect back here by itself; a customer
+	 * who opens it (e.g. from the order email or "My account") sees the payment details or that the
+	 * payment is still being confirmed.
 	 *
 	 * @param int $order_id Order ID.
 	 */
@@ -303,10 +510,12 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 		$label     = self::payment_method_label( $order );
 		$reference = $order->get_meta( '_gembapay_reference' );
 
-		if ( $reference && $label ) {
+		if ( $order->is_paid() && $reference && $label ) {
 			echo '<h2>' . esc_html__( 'Payment Details', 'ivanov-payment-gateway-with-gembapay' ) . '</h2>';
 			echo '<p><strong>' . esc_html__( 'Paid with:', 'ivanov-payment-gateway-with-gembapay' ) . '</strong> ' . esc_html( $label ) . '</p>';
 			echo '<p><strong>' . esc_html__( 'Reference:', 'ivanov-payment-gateway-with-gembapay' ) . '</strong> ' . esc_html( $reference ) . '</p>';
+		} elseif ( $order->has_status( 'pending' ) ) {
+			echo '<p>' . esc_html__( 'We are waiting for the payment confirmation from GembaPay. You will receive an email as soon as the payment is confirmed.', 'ivanov-payment-gateway-with-gembapay' ) . '</p>';
 		}
 	}
 
@@ -318,7 +527,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	 * @param bool     $plain_text    Plain text email.
 	 */
 	public function email_instructions( $order, $sent_to_admin, $plain_text = false ) {
-		if ( $order->get_payment_method() !== $this->id ) {
+		if ( ! $order instanceof WC_Order || $order->get_payment_method() !== $this->id ) {
 			return;
 		}
 		$label     = self::payment_method_label( $order );
@@ -337,7 +546,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	}
 
 	/**
-	 * Log message
+	 * Log message (never logs keys or secrets).
 	 *
 	 * @param string $message Message to log.
 	 * @param string $level   Log level.

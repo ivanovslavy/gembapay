@@ -15,7 +15,8 @@ account**. Gemba EOOD never holds, controls, or has access to merchant or custom
 
 **Website:** https://gembapay.com  
 **Merchant Dashboard:** https://merchant-dashboard.gembapay.com  
-**API Documentation:** https://gembapay.com/docs
+**Developers:** https://gembapay.com/developers  
+**API Documentation:** [`docs/api-reference.md`](docs/api-reference.md) · https://gembapay.com/docs
 
 ---
 
@@ -45,7 +46,7 @@ account**. Gemba EOOD never holds, controls, or has access to merchant or custom
 
 **Payment Methods**
 
-- Stripe — credit and debit cards, Apple Pay, Google Pay
+- Stripe — credit and debit cards, Apple Pay, Google Pay, Link
 - PayPal — PayPal balance, linked bank, Pay Later
 - Recurring subscriptions — cards billed by Stripe Billing, PayPal billed by GembaPay from the customer's saved PayPal; the platform fee is taken at source on every cycle
 
@@ -54,7 +55,7 @@ account**. Gemba EOOD never holds, controls, or has access to merchant or custom
 - Dashboard with transaction analytics
 - API key management
 - Webhook configuration with signed events
-- Multi-currency pricing (51+ currencies)
+- Multi-currency pricing (70 currencies)
 - Real-time payment notifications
 - Two-factor authentication for dashboard login (authenticator app or email code)
 - Payment Links and QR codes — shareable, no-code payment pages (single-use or multi-use/donations)
@@ -112,9 +113,12 @@ order, and notifies the merchant. It is never in the path of the money itself.
 
 ## Supported Currencies
 
-Merchants set prices in their own local currency. GembaPay supports **51+ currencies** for
-pricing; the customer is charged in the currency supported by the chosen payment provider, using
-live exchange rates at the moment of checkout.
+Merchants set prices in their own currency. GembaPay accepts **70 currencies** for pricing
+(`GET /api/customer/currencies`). Card payments are charged in the order currency (not available in KWD, BHD, OMR, JOD, GHS
+and VES). PayPal charges in the order currency when PayPal supports it (AUD, BRL, CAD, CHF, CZK,
+DKK, EUR, GBP, HKD, HUF, ILS, JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise
+in EUR at the current rate. Amounts are also converted to USD for
+reporting at the rate of the moment the payment request is created.
 
 ---
 
@@ -144,8 +148,8 @@ Create a shareable payment link with a QR code from the dashboard — no website
 
 ## Subscriptions
 
-Merchants create subscription plans programmatically via the API using their merchant key. Each
-plan gets a hosted subscribe link and an embeddable button.
+Merchants create subscription plans in the dashboard or with their API key. Each plan gets a hosted
+subscribe link and an embeddable button.
 
 Card subscriptions are billed by **Stripe Billing**. PayPal subscriptions are billed by **GembaPay's own
 engine**, which charges the customer's PayPal saved with the merchant at sign-up — retries after 1, 3
@@ -159,8 +163,8 @@ a 6-digit email code; cancellation is cancel-at-period-end.
 
 | Package                                      | Location                    |
 | -------------------------------------------- | --------------------------- |
-| Node.js SDK (`gembapay-sdk`)                  | `packages/npm/`             |
-| WooCommerce plugin                            | `packages/woocommerce/`     |
+| Node.js SDK — npm package [`gembapay`](https://www.npmjs.com/package/gembapay) | [`packages/npm/`](packages/npm/) |
+| WooCommerce plugin                            | [`packages/woocommerce/`](packages/woocommerce/) |
 
 ---
 
@@ -174,7 +178,23 @@ a 6-digit email code; cancellation is cancel-at-period-end.
 | [`docs/webhooks.md`](docs/webhooks.md)      | Webhook events and signature verification |
 | [`docs/wordpress-plugin.md`](docs/wordpress-plugin.md) | WooCommerce plugin guide      |
 
-Full API documentation is also published at https://gembapay.com/docs.
+Developer resources (SDKs, plugin): https://gembapay.com/developers. The API
+documentation is also published at https://gembapay.com/docs.
+
+### Quick start
+
+```bash
+curl -X POST https://api.gembapay.com/api/merchant/payment-request \
+  -H "Authorization: Bearer $GEMBAPAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"orderId":"ORDER-1001","amount":12.50,"currency":"EUR","description":"Order #1001"}'
+# → 201 { "paymentUrl": "https://payment.gembapay.com/checkout/<token>", ... }
+```
+
+Send the customer to `paymentUrl` (redirect or new tab — the checkout cannot be framed), then mark the
+order paid when the signed `payment.completed` webhook arrives. Test keys (`gembapay_test_…`) work
+before KYC; Stripe or PayPal must be connected in the dashboard first. Details:
+[integration guide](docs/integration.md).
 
 ---
 

@@ -1,6 +1,6 @@
 # GembaPay Integration Guide
 
-[Back to Documentation](README.md) | [Back to Main README](../README.md)
+[Back to Documentation](README.md) | [Back to Main README](../README.md) | [Developer page](https://gembapay.com/developers)
 
 ---
 
@@ -29,33 +29,21 @@ This guide walks you through integrating GembaPay into your website or applicati
 
 1. Visit https://merchant-dashboard.gembapay.com
 2. Create an account with your email address
-3. Complete KYC verification
-4. Wait for account approval
 
-### Step 2: Complete KYC Verification
+You can build and test right away with a **test** API key. **Live** keys only work after your KYC
+verification is approved in the dashboard — until then a live key answers
+`403 KYC verification required`.
 
-**Basic KYC (Required at Registration):**
-- Government-issued ID
-- Selfie verification
-- Business information
-
-**Limits with Basic KYC:**
-- 2,000 EUR per day
-- 60,000 EUR per month
-
-**Full KYC (For Higher Limits):**
-- Enhanced verification
-- Proof of address
-- Business registration documents
-- Source of funds declaration
-- Unlimited processing
-
-### Step 3: Configure Payment Methods
+### Step 2: Connect Payment Methods
 
 In your merchant dashboard:
 
-2. **Stripe:** Complete Stripe Connect onboarding (Settings → Payment Methods → Stripe)
-3. **PayPal:** Complete PayPal Commerce Platform onboarding (Settings → Payment Methods → PayPal)
+1. **Stripe:** complete Stripe Connect onboarding (Settings → Payment Methods → Stripe)
+2. **PayPal:** complete PayPal onboarding (Settings → Payment Methods → PayPal)
+3. Enable the methods you want to offer.
+
+At least one connected **and** enabled method is required — **also in test mode**. Without one,
+`POST /api/merchant/payment-request` answers `400` with `"code": "NO_PAYMENT_METHOD"`.
 
 **Apple Pay, Google Pay and Link** come with Stripe — there is nothing to set up. The Stripe
 checkout page shows the **Apple Pay** button in Safari (iPhone, iPad, Mac) and the **Google Pay**
@@ -64,12 +52,18 @@ everyone else sees the card form. If Stripe recognises the customer as a **Link*
 Link first — the customer taps **Pay without Link** to use Apple Pay or Google Pay instead.
 Your dashboard shows which one was used, e.g. `stripe · Google Pay`.
 
-### Step 4: Generate API Key
+### Step 3: Generate API Keys
 
-1. Go to Settings > API Keys
-2. Click "Create New Key"
-3. Copy and securely store the key (shown only once)
-4. Use this key for API authentication
+1. Go to **API Keys** and create a key — **Test** (`gembapay_test_…`) or **Live** (`gembapay_live_…`).
+2. Copy and store it securely (it is shown only once). Keep it on your server — never in a browser
+   or mobile app.
+3. If you will refund or create payment links from code, give the key the `refunds:write` /
+   `payment_links:write` permission (API Keys → Permissions).
+
+### Step 4: Set Up Webhooks
+
+Settings → **Webhook Settings**: enter your public `https://` endpoint and save the secret. Then
+**Webhooks**: switch on the events you handle. See [webhooks.md](webhooks.md#setup).
 
 ---
 
@@ -79,10 +73,12 @@ Your dashboard shows which one was used, e.g. `stripe · Google Pay`.
 |--------|----------|------------|
 | Payment Links | Sellers with no website or store | None (no-code) |
 | Subscriptions | Recurring / membership billing | None (no-code) |
-| REST API | Custom applications | Medium |
+| REST API + redirect to the hosted checkout | Custom applications | Low–Medium |
+| npm SDK (`gembapay`) | Node.js backends | Low |
 | WordPress Plugin | WooCommerce stores | Low |
-| JavaScript Widget | Any website | Low |
-| Redirect | Simple integration | Very Low |
+
+The checkout is always the hosted page at `payment.gembapay.com`, opened by redirect or in a new tab —
+it cannot be embedded in an iframe (see [Checkout and redirect](#checkout-and-redirect)).
 
 ---
 
@@ -110,13 +106,13 @@ The link is hosted at `https://payment.gembapay.com/link/<token>`. Share the URL
 | Single-use | Closes automatically after one successful payment | One-off invoice for a product or service |
 | Multi-use | Stays open; many people can pay; optional max-uses and max-total limits | Donations, recurring collection, tip jar |
 
-Developers who want to read a link's details or start checkout programmatically can use the public [Payment Links endpoints](api-reference.md#payment-links).
+Developers can create and manage links from their own systems with an API key — see [Payment links](api-reference.md#payment-links).
 
 ---
 
 ## Subscriptions (Recurring Billing)
 
-Charge your customers automatically on a recurring schedule — for memberships, SaaS plans, or any service billed per period. You create plans **programmatically via the GembaPay API**, then share a hosted subscribe link or paste an embeddable button on your own website.
+Charge your customers automatically on a recurring schedule — for memberships, SaaS plans, or any service billed per period. You create plans in the dashboard or **with your API key**, then share a hosted subscribe link or paste an embeddable button on your own website.
 
 Each cycle is charged automatically, without the customer approving each charge:
 
@@ -129,11 +125,11 @@ The platform fee is taken at source on every cycle — Stripe's application fee,
 
 Plans are created on the **Subscriptions** page of the merchant dashboard or **programmatically via the API** — `POST /api/subscriptions` with your merchant API key. Provide the plan **name** (e.g. Basic, Pro, Ultimate), **price** and **currency**, **billing interval** (every N days, weeks, months or years), the methods to accept (**Stripe**, **PayPal**, or both), and optional free **trial days**. The response includes the plan’s hosted **subscribe link** and an **embeddable button**. See [Create a Plan](api-reference.md#create-a-plan) for the full request and response.
 
-Pass an `externalRef` to make creation **idempotent** — re-running your provisioning code returns the existing plan instead of creating a duplicate. Create as many tiers as you like and manage them via the API.
+Pass an `externalRef` to make creation **idempotent** — re-running your provisioning code returns the existing plan instead of creating a duplicate. With an API key you can create and list plans, start subscriptions, re-price plans, cancel and move subscribers; archiving a plan and the subscriber list / metrics are in the dashboard (see the [table](api-reference.md#what-works-with-an-api-key)).
 
 ### Share or Embed
 
-- **Subscribe link** — share `the plan's hosted subscribe page` directly (email, chat, social).
+- **Subscribe link** — share the plan's `subscribeUrl` (`https://payment.gembapay.com/sub/<token>`) directly (email, chat, social).
 - **Embeddable button** — use the button snippet returned by the API and paste it onto your own website. Clicking it opens the GembaPay-hosted subscribe page.
 
 On the subscribe page the customer enters their email, chooses a method, and pays the first cycle. The auto-recurring subscription then begins immediately.
@@ -163,7 +159,13 @@ Active until end of paid period, then STOPS
 
 ### Changing Plans
 
-In-place upgrades and downgrades are **not offered yet**. To move to another plan, the customer cancels the current subscription (it stays active until the end of the paid period) and subscribes to the new plan. To change the price of a plan for everyone on it, use [Re-price a plan](api-reference.md#merchant-re-price-a-plan) — the new price applies from each subscriber's next renewal.
+You can move one subscriber to another plan of the same currency and interval — from the dashboard
+or with an API key that has `subscriptions:change_plan`: a dearer plan applies at once after the
+prorated difference is paid, a cheaper one at the next renewal. See
+[Change a subscriber's plan](api-reference.md#change-a-subscribers-plan-updowngrade). The customer
+cannot switch plans themselves; they cancel and subscribe again. To change the price of a plan for
+everyone on it, use [Re-price a plan](api-reference.md#re-price-a-plan) — the new price applies from
+each subscriber's next renewal.
 
 ### How Customers Cancel
 
@@ -178,12 +180,12 @@ Cancellation is **cancel-at-period-end**: the subscription stays active until th
 
 ### Fees and Records
 
-- GembaPay charges **1% per billing cycle**, collected automatically as a Stripe application fee or a PayPal platform fee. EUR is the base currency.
+- GembaPay's platform fee is collected on every billing cycle, automatically, as a Stripe application fee or a PayPal platform fee.
 - Each successful billing cycle is recorded in the merchant's **Transactions** and fires the merchant's **`subscription.payment`** webhook. Subscriptions use dedicated `subscription.*` events with a flat payload (no `orderId`), **not** `payment.completed` — see [Webhooks](webhooks.md#subscription-events).
 
 ### For Developers
 
-Plans are created and managed with the merchant API (dashboard JWT); the hosted subscribe and manage pages use public endpoints. See the [Subscriptions API endpoints](api-reference.md#subscriptions).
+Plans are created with your API key or in the dashboard; the hosted subscribe and manage pages use public endpoints. See the [Subscriptions API endpoints](api-reference.md#subscriptions) and which of them accept an API key.
 
 ---
 
@@ -201,13 +203,14 @@ Plans are created and managed with the merchant API (dashboard JWT); the hosted 
 3. Redirect customer to paymentUrl
        │
        ▼
-4. Customer selects payment method (Stripe or PayPal)
+4. Customer selects payment method (card or PayPal) and pays
        │
        ▼
-5. Customer completes payment
+5. Customer sees GembaPay's confirmation page (no automatic return to your site)
        │
        ▼
-6. GembaPay sends webhook to your server
+6. GembaPay sends the payment.completed webhook to your server
+   (and/or your server checks GET /api/merchant/payment-status/:orderId)
        │
        ▼
 7. You fulfill the order
@@ -233,20 +236,24 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
   "success": true,
   "orderId": "ORDER-12345",
   "paymentUrl": "https://payment.gembapay.com/checkout/3f9c1e7a-2b4d-4c8e-9f10-a2b3c4d5e6f7",
-  "amountUsd": "54.35",
+  "amountUsd": "54.69",
   "amountOriginal": 49.99,
   "currencyOriginal": "EUR",
-  "exchangeRate": 1.087,
+  "exchangeRate": 0.914,
   "allowedMethods": ["stripe", "paypal"],
   "expiresAt": "2026-01-25T12:00:00.000Z"
 }
 ```
 
-### Redirect Customer
+`exchangeRate` is units of the order currency per 1 USD (`amountUsd = amountOriginal / exchangeRate`).
+`allowedMethods` lists what the checkout will offer. Only `orderId`, `amount`, `currency` and
+`description` are read; the request expires after 24 hours.
 
-Redirect the customer to the `paymentUrl`:
+### Checkout and redirect
 
-> **Important:** Always redirect the customer to the `paymentUrl` returned by the API — never construct the checkout URL yourself from your orderId. It now contains an unguessable token.
+Send the customer to the `paymentUrl`:
+
+> **Important:** Always use the `paymentUrl` returned by the API — never construct the checkout URL yourself from your orderId. It contains an unguessable token.
 
 ```javascript
 // Frontend JavaScript
@@ -261,6 +268,14 @@ window.open(paymentRequest.paymentUrl, '_blank');
 
 The checkout opens in the customer's browser language (English, Bulgarian or Spanish) and device theme. To fix
 them, append `lang=en|bg|es` and/or `theme=light|dark` to the `paymentUrl` query.
+
+**After paying, the customer stays on GembaPay.** They land on `payment.gembapay.com/success/…`,
+which confirms the payment; there is no return URL and no automatic redirect back to your site.
+Opening the checkout in a new tab while your own page waits for the result (your backend polling
+`payment-status` or receiving the webhook) gives the smoothest experience.
+
+**No iframe.** The checkout is sent with `X-Frame-Options: SAMEORIGIN`, so it cannot be embedded in
+your page. Use a redirect or a new tab.
 
 ### Handle Webhook
 
@@ -290,12 +305,13 @@ app.post('/webhooks/gembapay',
       return res.status(401).send('Invalid signature');
     }
 
-    const { event, payment } = JSON.parse(req.body.toString('utf8'));
-    if (event === 'payment.completed') {
-      // network: 'stripe' or 'paypal'
-      fulfillOrder(payment.orderId);
-    } else if (event === 'subscription.payment') {
-      recordSubscriptionCycle(JSON.parse(req.body.toString('utf8'))); // no orderId; use eventId
+    const evt = JSON.parse(req.body.toString('utf8'));
+    if (evt.test) return res.status(200).send('OK');          // dashboard "Send test"
+    if (evt.event === 'payment.completed') {
+      // evt.payment.paymentProvider: 'stripe' or 'paypal'
+      fulfillOrder(evt.payment.orderId, evt.payment);         // once per orderId / eventId
+    } else if (evt.event === 'subscription.payment') {
+      recordSubscriptionCycle(evt);                           // flat payload, no orderId; use eventId
     }
     res.status(200).send('OK');
   });
@@ -309,7 +325,15 @@ For additional verification, check payment status from your backend (API key, sc
 curl -H "Authorization: Bearer $GEMBAPAY_API_KEY" https://api.gembapay.com/api/merchant/payment-status/ORDER-12345
 ```
 
-> **Note:** This public endpoint returns only non-sensitive status fields. For full order details (including `customerEmail`), use the authenticated `GET /api/merchant/payment/:orderId` with your API key.
+```json
+{ "success": true, "orderId": "ORDER-12345", "status": "completed", "amountUsd": "54.69",
+  "network": "ethereum", "completedAt": "2026-11-30T07:03:10.000Z", "isTestMode": false }
+```
+
+`status` is `pending`, `completed`, `expired` or `refunded`. Ignore `network` for card/PayPal orders
+(it is a field of the crypto rail, not the provider). For the full record — the provider payment id
+(`payment.txHash`) and how the customer paid (`payment.paymentMethod`) — use
+`GET /api/merchant/payment/:orderId`.
 
 ---
 
@@ -497,10 +521,10 @@ For WooCommerce stores, use the GembaPay WordPress plugin.
 See [WordPress Plugin Documentation](wordpress-plugin.md) for installation and configuration.
 
 **Quick Install:**
-1. Download plugin from Merchant Dashboard → API Keys
-2. Upload to WordPress: Plugins → Add New → Upload Plugin
-3. Activate and configure with your API key
-4. Enable in WooCommerce → Settings → Payments
+1. Plugins → Add New → search "Ivanov Payment Gateway with GembaPay", or upload the ZIP from
+   https://gembapay.com/ivanov-payment-gateway-with-gembapay.zip
+2. Activate, then WooCommerce → Settings → Payments → GembaPay: API key + webhook secret
+3. Copy the plugin's webhook URL into the GembaPay dashboard (Settings → Webhook Settings)
 
 ---
 
@@ -508,13 +532,20 @@ See [WordPress Plugin Documentation](wordpress-plugin.md) for installation and c
 
 ### Test Environment
 
-Use test API keys (prefixed with `gembapay_test_`) during development.
+Use a test API key (`gembapay_test_…`) during development. Test keys work before KYC approval, but
+the account still needs a connected and enabled Stripe or PayPal method (otherwise
+`400 NO_PAYMENT_METHOD`). Test payments run in Stripe test mode and the PayPal sandbox and have
+`testMode: true` in webhooks and `isTestMode: true` in the API.
 
-**Test Networks:**
+An `orderId` is unique across test and live in your account — use different ids (e.g. a `TEST-`
+prefix) so a later live order does not collide with `409`.
 
-### Test Tokens
+### Test Cards and Accounts
 
-Use the Stripe and PayPal sandbox test credentials, or contact support.
+- Stripe: `4242 4242 4242 4242` (success), `4000 0000 0000 0002` (declined → `payment.failed`),
+  `4000 0000 0000 0259` (success, then a dispute → `dispute.created`); any future expiry date and any CVC.
+- PayPal: a PayPal sandbox buyer account.
+- Dashboard → Webhooks → **Send test** delivers a sample of an event to your URL (`"test": true`).
 
 ### Test Checklist
 
@@ -532,10 +563,9 @@ Use the Stripe and PayPal sandbox test credentials, or contact support.
 
 ### Pre-Launch Checklist
 
-- [ ] Complete Full KYC verification
-- [ ] Connect production Stripe account
-- [ ] Connect production PayPal account
-- [ ] Generate production API key
+- [ ] KYC verification approved (live keys answer `403` before that)
+- [ ] Stripe and/or PayPal connected and enabled
+- [ ] Live API key generated (with the permissions you need)
 - [ ] Update webhook URL to production
 - [ ] Test with small real payments
 - [ ] Review Terms of Service compliance
@@ -549,26 +579,10 @@ Use the Stripe and PayPal sandbox test credentials, or contact support.
 
 ---
 
-## Iframe Embed
-
-Embed the unified checkout directly in your page. Use the `paymentUrl` returned by the API as the iframe `src` — never construct the checkout URL yourself from your orderId. It now contains an unguessable token.
-
-```html
-<!-- src is the paymentUrl returned by POST /api/merchant/payment-request -->
-<iframe 
-  src="https://payment.gembapay.com/checkout/3f9c1e7a-2b4d-4c8e-9f10-a2b3c4d5e6f7"
-  width="100%"
-  height="700"
-  frameborder="0"
-  style="border-radius: 12px; border: 1px solid #333;"
-></iframe>
-```
-
----
-
 ## Support
 
 For technical support:
+- Developer page: https://gembapay.com/developers
 - Documentation: https://gembapay.com/docs
 - Contact: https://gembapay.com/contact
 

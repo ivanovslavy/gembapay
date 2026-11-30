@@ -19,6 +19,7 @@
 |----------|-------------|
 | [WordPress Plugin](wordpress-plugin.md) | WooCommerce installation and configuration |
 | [Webhooks](webhooks.md) | Webhook events and signature verification |
+| [npm SDK](../packages/npm/README.md) | Node.js client (`npm install gembapay`) |
 
 ---
 
@@ -29,5 +30,6 @@
 | Website | https://gembapay.com |
 | Merchant Dashboard | https://merchant-dashboard.gembapay.com |
 | API Base URL | https://api.gembapay.com |
+| Developers | https://gembapay.com/developers |
 | Full API documentation | https://gembapay.com/docs |
 | Security Policy | [SECURITY.md](../SECURITY.md) |

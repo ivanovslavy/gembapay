@@ -1,6 +1,7 @@
-
 # Distributable plugin ZIPs (regenerated from source)
 packages/woocommerce/*.zip
+
+# Dependencies, environment, keys
 node_modules/
 .env
 .env.*
@@ -9,24 +10,24 @@ node_modules/
 *.pem
 *mnemonic*
 keyring*
+
+# Local agent / work notes — never published
 .claude/
 CLAUDE.md
 claude.md
 progress.md
 PROGRESS.md
 
-# Sensitive internal docs (security audit / remediation / migration) - keep OUT of repo
+# Internal notes kept on the server only (security audit, remediation, migration, listener changes)
 docs/b1-orderid-token-migration.md
-docs/listener-changes-2026-07-03.md
+docs/listener-changes-*.md
 docs/remediation-checklist.md
-docs/security-audit-2026-07-02.md
+docs/security-audit*.md
 docs/security-remediation-report.md
 docs/subscription-integration-changelog.md
+DEV_SUPPORT.md
 
-# local backups next to edited docs (kept on server, not in repo)
-*.bak.*
-
-# Local backups — never publish
+# Local backups — never published
 *.bak
 *.bak-*
 *.bak.*

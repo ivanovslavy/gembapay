@@ -13,35 +13,70 @@ declare module 'gembapay' {
   export interface CreatePaymentParams {
     /** Your unique order identifier */
     orderId: string;
-    /** Payment amount */
-    amount: number;
-    /** Currency code — 51+ supported (default: 'USD') */
+    /** Payment amount (> 0, max 1,000,000; whole units for JPY, KRW, VND, CLP, PYG, ISK, UGX) */
+    amount: number | string;
+    /** ISO 4217 code — 70 supported (default: 'USD') */
     currency?: string;
-    /** Payment description */
+    /** Shown on the checkout */
     description?: string;
   }
 
+  export type PaymentRequestStatus = 'pending' | 'completed' | 'expired' | 'refunded' | (string & {});
+
   export interface PaymentResponse {
-    success: boolean;
+    success: true;
     orderId: string;
+    /** Send the customer here as-is (redirect or new tab; it cannot be framed) */
     paymentUrl: string;
+    /** Decimal string, e.g. "13.68" */
     amountUsd: string;
     amountOriginal: number;
     currencyOriginal: string;
-    allowedMethods: ('stripe' | 'paypal')[];
+    /** Units of currencyOriginal per 1 USD (amountUsd = amountOriginal / exchangeRate) */
+    exchangeRate: number;
+    allowedMethods: ('stripe' | 'paypal' | (string & {}))[];
+    /** 24 h after creation */
     expiresAt: string;
   }
 
   export interface PaymentStatus {
+    success: true;
     orderId: string;
-    status: 'pending' | 'processing' | 'confirmed' | 'completed' | 'failed' | 'expired' | 'refunded';
+    status: PaymentRequestStatus;
     amountUsd: string;
-    network: 'stripe' | 'paypal';
-    paymentProvider: 'stripe' | 'paypal';
-    payment?: {
-      reference?: string;
-      tokenSymbol?: string;
-      tokenAmount?: string;
+    /** Field of the crypto rail — NOT the provider for card / PayPal orders */
+    network: string | null;
+    completedAt: string | null;
+    isTestMode: boolean;
+  }
+
+  export interface Order {
+    orderId: string;
+    status: PaymentRequestStatus;
+    amountUsd: string;
+    amountOriginal: string | null;
+    /** Always 'USD' (accounting currency); see currencyOriginal */
+    currency: string;
+    currencyOriginal: string | null;
+    description: string | null;
+    /** Only for payment-link checkouts */
+    customerEmail: string | null;
+    metadata: any;
+    network: string | null;
+    paymentMode: string | null;
+    merchantAddress: string | null;
+    isTestMode: boolean;
+    createdAt: string;
+    completedAt: string | null;
+    expiresAt: string | null;
+    payment: null | {
+      /** Provider payment id: Stripe pi_… or PayPal capture id */
+      txHash: string;
+      /** "0" for card and PayPal */
+      blockNumber: string | null;
+      status: string;
+      paymentMethod: PaymentMethod | null;
+      confirmedAt: string;
     };
   }
 
@@ -51,7 +86,8 @@ declare module 'gembapay' {
   export type WebhookEventType =
     | 'payment.completed' | 'payment.refunded' | 'payment.failed' | 'payment.expired'
     | 'dispute.created' | 'dispute.closed'
-    | 'subscription.activated' | 'subscription.payment' | 'subscription.payment_failed' | 'subscription.canceled';
+    | 'subscription.activated' | 'subscription.payment' | 'subscription.payment_failed' | 'subscription.canceled'
+    | 'subscription.plan_changed' | 'subscription.plan_change_scheduled';
 
   /** Fields every webhook carries. */
   interface WebhookEnvelope {
@@ -81,7 +117,10 @@ declare module 'gembapay' {
       paymentProvider: 'stripe' | 'paypal' | string;
       /** How the customer paid. null for PayPal and payments recorded before 2026-10-21. */
       paymentMethod: PaymentMethod | null;
+      /** Payer email when the provider reports it, else 'stripe-customer' / 'paypal-customer' */
       customerAddress?: string;
+      /** PayPal only (= amount) */
+      tokenAmount?: number;
       timestamp?: string;
     };
   }
@@ -160,7 +199,8 @@ declare module 'gembapay' {
 
   /** Subscription events use a flat payload (no `payment`, no orderId). */
   export interface SubscriptionEvent {
-    event: 'subscription.activated' | 'subscription.payment' | 'subscription.payment_failed' | 'subscription.canceled';
+    event: 'subscription.activated' | 'subscription.payment' | 'subscription.payment_failed' | 'subscription.canceled'
+      | 'subscription.plan_changed' | 'subscription.plan_change_scheduled';
     eventId: string;
     subscriptionId: string;
     providerSubscriptionId: string | null;
@@ -172,6 +212,17 @@ declare module 'gembapay' {
     amount?: number;
     currency?: string;
     paymentMethod?: PaymentMethod | null;
+    /** subscription.payment: 'cycle' (renewal) or 'plan_change' (prorated upgrade difference) */
+    reason?: 'cycle' | 'plan_change' | (string & {});
+    /** plan-change events */
+    fromPlanToken?: string | null;
+    toPlanToken?: string | null;
+    fromAmount?: number | null;
+    toAmount?: number | null;
+    prorated?: number | null;
+    proratedRef?: string | null;
+    scheduled?: boolean;
+    effectiveAt?: string | null;
     test?: boolean;
     timestamp: string;
   }
@@ -233,17 +284,96 @@ declare module 'gembapay' {
   }
 
   export interface StatsResponse {
+    success: true;
+    stats: {
+      /** USD, completed payments of the last 30 days */
+      totalRevenue: number;
+      /** All payments ever recorded */
+      totalTransactions: number;
+      /** Percent, last 30 days */
+      successRate: number;
+      /** Completed payments of the last 30 days */
+      recentTransactions: number;
+    };
+  }
+
+  export interface CreatePlanParams {
+    name: string;
+    amount: number;
+    currency?: string;
+    interval?: 'day' | 'week' | 'month' | 'year';
+    intervalCount?: number;
+    description?: string;
+    /** Default ['stripe'] */
+    allowedMethods?: ('stripe' | 'paypal')[];
+    trialDays?: number;
+    /** Your own id — makes creation idempotent */
+    externalRef?: string;
+  }
+
+  export interface Plan {
+    id: string;
+    /** 40 hex — the subscribe page is https://payment.gembapay.com/sub/<token> */
+    token: string;
+    name: string;
+    /** Decimal string */
+    amount: string;
+    currency: string;
+    interval: 'day' | 'week' | 'month' | 'year';
+    intervalCount: number;
+    description: string | null;
+    allowedMethods: ('stripe' | 'paypal')[];
+    trialDays: number | null;
+    status: 'active' | 'archived';
+    isTestMode: boolean;
+    createdAt: string;
+    subscriberCount?: number;
+    stripeReady?: boolean;
+    /** Absent when an existing plan is returned for a repeated externalRef */
+    subscribeUrl?: string;
+    embedSnippet?: string;
     [key: string]: any;
   }
 
-  export interface TransactionsResponse {
-    [key: string]: any;
+  export interface SubscribeParams {
+    email?: string;
+    method?: 'stripe' | 'paypal';
+    /** Stripe only */
+    firstChargeDiscount?: { percent: number };
+  }
+
+  export interface SubscribeResponse {
+    url: string;
+    provider: 'stripe' | 'paypal';
+    sessionId?: string;
+    subscriptionId?: string;
+  }
+
+  export interface PlanChangeResponse {
+    id: string;
+    applied?: boolean;
+    scheduled: boolean;
+    effectiveAt?: string | null;
+    plan: Plan;
+    pendingPlan: Plan | null;
+    prorated?: number | null;
+    proratedRef?: string | null;
+    fromPlanToken?: string;
+    toPlanToken?: string;
+    fromAmount?: number;
+    toAmount?: number;
+    currency?: string;
+    interval?: string;
+    intervalCount?: number;
   }
 
   export class GembaPayError extends Error {
     statusCode: number | null;
+    /** API code (e.g. 'NO_PAYMENT_METHOD', 'missing_scope', 'rate_limited') or an SDK code */
     code: string | null;
-    constructor(message: string, statusCode?: number | null, code?: string | null);
+    /** Parsed error body (or raw text) from the API, if any */
+    body: any;
+    constructor(message: string, statusCode?: number | null, code?: string | null, body?: any);
   }
 
   export class GembaPay {
@@ -255,17 +385,27 @@ declare module 'gembapay' {
     /** Create a payment request */
     createPayment(params: CreatePaymentParams): Promise<PaymentResponse>;
 
-    /** Get payment details */
-    getPayment(orderId: string): Promise<any>;
+    /** Full order record of one of your orders */
+    getPayment(orderId: string): Promise<Order>;
 
-    /** Check payment status */
+    /** Status of one of your orders */
     getPaymentStatus(orderId: string): Promise<PaymentStatus>;
 
-    /** List merchant transactions */
-    listTransactions(params?: Record<string, string>): Promise<TransactionsResponse>;
+    /** @deprecated Dashboard-only endpoint; always rejects with code 'not_available_with_api_key'. */
+    listTransactions(params?: Record<string, string>): Promise<never>;
 
-    /** Get merchant statistics */
+    /** Merchant statistics (last 30 days) */
     getStats(): Promise<StatsResponse>;
+
+    /** Subscriptions (the key decides test/live) */
+    createPlan(params: CreatePlanParams): Promise<Plan>;
+    listPlans(): Promise<Plan[]>;
+    subscribe(planToken: string, params?: SubscribeParams): Promise<SubscribeResponse>;
+    repricePlan(planToken: string, amount: number): Promise<{ token: string; amount: number; stripePriceId: string; migrated: number; failed: number; total: number }>;
+    cancelSubscription(subscriptionId: string): Promise<{ id: string; cancelAtPeriodEnd: true }>;
+    /** Needs "subscriptions:change_plan" */
+    changeSubscriptionPlan(subscriptionId: string, planToken: string, options?: IdempotencyOptions): Promise<PlanChangeResponse>;
+    cancelScheduledPlanChange(subscriptionId: string, options?: IdempotencyOptions): Promise<PlanChangeResponse>;
 
     /** Refund a payment fully or partly (key needs "refunds:write") */
     createRefund(params: CreateRefundParams, options?: IdempotencyOptions): Promise<Refund>;

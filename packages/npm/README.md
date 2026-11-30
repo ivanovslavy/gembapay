@@ -13,7 +13,7 @@ Accept credit cards (via Stripe) and PayPal through a single API. Funds settle d
 
 - **One API, two payment methods** — Stripe (cards/Apple Pay/Google Pay) and PayPal
 - **Direct settlement** — Payments route straight into your own Stripe or PayPal account
-- **51+ currencies** — Price in any supported currency
+- **70 currencies** — Price in any supported currency
 - **Test mode built-in** — Stripe and PayPal sandbox environments for development
 - **TypeScript support** — Full type definitions included
 - **Zero dependencies** — Uses only Node.js built-in modules
@@ -45,8 +45,13 @@ console.log(payment.paymentUrl);
 // → https://payment.gembapay.com/checkout/3f9c1e7a-2b4d-4c8e-9f10-a2b3c4d5e6f7
 
 console.log(payment.allowedMethods);
-// → ['stripe', 'paypal']
+// → ['stripe', 'paypal']   (the methods connected and enabled in your dashboard)
 ```
+
+Before the first call: connect Stripe and/or PayPal in the
+[merchant dashboard](https://merchant-dashboard.gembapay.com) — also for test mode, otherwise the API
+answers `400` with `code: 'NO_PAYMENT_METHOD'`. Test keys work before KYC; live keys need approved KYC
+(`403 KYC verification required`). Use the key on your server only.
 
 ## Usage
 
@@ -60,21 +65,33 @@ const payment = await gembapay.createPayment({
   description: 'Premium Plan'
 });
 
-// Redirect customer to unified checkout
-// Redirect to payment.paymentUrl as-is (unguessable token, not your orderId).
+// payment → { success, orderId, paymentUrl, amountUsd: '49.99', amountOriginal: 49.99,
+//             currencyOriginal: 'USD', exchangeRate: 1, allowedMethods, expiresAt }
+// exchangeRate = units of currencyOriginal per 1 USD (EUR ≈ 0.91); the request expires after 24 h.
+
+// Send the customer to payment.paymentUrl as-is (unguessable token, not your orderId) —
+// a redirect or a new tab; the checkout cannot be shown in an iframe.
 // The checkout follows the customer's browser language (en/bg/es) and device theme;
 // to fix them: payment.paymentUrl + '?lang=bg&theme=light'
 res.redirect(payment.paymentUrl);
 ```
 
+After paying, the customer stays on GembaPay's confirmation page — there is no return URL. Mark the
+order paid from the `payment.completed` webhook (below) or by polling `getPaymentStatus()`.
+
 ### Check Status
 
 ```javascript
 const status = await gembapay.getPaymentStatus('ORDER-456');
+console.log(status.status);      // 'pending' | 'completed' | 'expired' | 'refunded'
 
-console.log(status.status);   // 'completed'
-console.log(status.network);  // 'stripe', 'paypal'
+const order = await gembapay.getPayment('ORDER-456');
+console.log(order.payment && order.payment.txHash);        // Stripe 'pi_…' or PayPal capture id
+console.log(order.payment && order.payment.paymentMethod); // 'card' | 'apple_pay' | 'google_pay' | 'link' | null (PayPal)
 ```
+
+`status.network` / `order.network` belong to the crypto rail and do not name the provider of a card
+or PayPal payment; the provider is in the webhook (`payment.paymentProvider`).
 
 ### Webhook Verification
 
@@ -98,7 +115,7 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
   gembapay.webhookHandler(async (event) => {
     if (event.event === 'payment.completed') {
       console.log(`✓ Order ${event.payment.orderId} paid`);
-      console.log(`  $${event.payment.usdAmount} via ${event.payment.network}`);
+      console.log(`  ${event.payment.amountOriginal} ${event.payment.currencyOriginal} via ${event.payment.paymentProvider}`);
       await fulfillOrder(event.payment.orderId);
     }
   })
@@ -109,10 +126,10 @@ Or verify manually:
 
 ```javascript
 app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }), (req, res) => {
-  const signature = req.headers['x-gembapay-signature'];
+  const header = req.headers['x-gembapay-signature-v2'];
 
   // req.body is the raw Buffer here - verify first, parse after
-  if (!gembapay.verifyWebhook(req.body, signature)) {
+  if (!gembapay.verifyWebhookV2(req.body, header)) {
     return res.status(401).send('Invalid signature');
   }
 
@@ -126,7 +143,7 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }), (req, 
 Which events you receive is set in the dashboard (Webhooks): `payment.completed` (always),
 `payment.refunded`, `payment.failed`, `payment.expired`, `dispute.created`, `dispute.closed` and
 `subscription.*`. Every event has an `eventId` — process each one once. Payloads and handling advice for
-each event: [docs/webhooks.md](../../docs/webhooks.md).
+each event: [docs/webhooks.md](https://github.com/ivanovslavy/gembapay/blob/main/docs/webhooks.md).
 
 ```javascript
 app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
@@ -174,16 +191,54 @@ await gembapay.setPaymentLinkStatus(link.id, 'disabled');
 await gembapay.deletePaymentLink(link.id);
 ```
 
-### Transactions & Stats
+### Subscriptions
+
+With an API key the key decides the mode (a test key only sees test plans). Archiving a plan, the
+subscriber list and the metrics are in the dashboard.
 
 ```javascript
-const stats = await gembapay.getStats();
-// const transactions = await gembapay.listTransactions();  // see note below
+const plan = await gembapay.createPlan({
+  name: 'Pro', amount: 19.99, currency: 'EUR', interval: 'month',
+  allowedMethods: ['stripe', 'paypal'], trialDays: 14, externalRef: 'pro-monthly',
+});
+console.log(plan.subscribeUrl);        // https://payment.gembapay.com/sub/<token> — share or embed
+
+// or start a subscription from your server and redirect the customer:
+const { url } = await gembapay.subscribe(plan.token, { email: 'jane@example.com', method: 'stripe' });
+
+await gembapay.repricePlan(plan.token, 24.99);                 // everyone, from the next renewal
+await gembapay.changeSubscriptionPlan(subscriptionId, otherPlan.token);   // needs subscriptions:change_plan
+await gembapay.cancelSubscription(subscriptionId);             // at the end of the paid period
 ```
 
-> **Note:** `listTransactions()` currently targets a **dashboard (JWT) endpoint** and returns
-> `401` with an API key. Use `getStats()` / `getPaymentStatus()` programmatically, or view
-> transactions in the dashboard, until the SDK/endpoint is aligned.
+`subscriptionId` comes from the `subscription.*` webhooks. With a repeated `externalRef` the existing
+plan is returned without `subscribeUrl` — build it from `plan.token`.
+
+### Stats
+
+```javascript
+const { stats } = await gembapay.getStats();
+// { totalRevenue (USD, 30 days), totalTransactions, successRate (%), recentTransactions }
+```
+
+`listTransactions()` is deprecated: the transaction list is a dashboard-only endpoint, so the method
+rejects with code `not_available_with_api_key`.
+
+### Errors
+
+Every failed call rejects with a `GembaPayError`: `statusCode`, `code` (e.g. `NO_PAYMENT_METHOD`,
+`missing_scope`, `rate_limited`, `idempotency_key_reused`), `message` (the API's `error` text) and
+`body` (the full error body).
+
+```javascript
+try {
+  await gembapay.createPayment({ orderId: 'ORDER-1', amount: 10, currency: 'EUR' });
+} catch (err) {
+  if (err.statusCode === 409) { /* this orderId exists already — use a new one */ }
+  else if (err.code === 'NO_PAYMENT_METHOD') { /* connect Stripe/PayPal in the dashboard */ }
+  else throw err;
+}
+```
 
 ## Test Mode
 
@@ -258,8 +313,13 @@ app.listen(3000);
 | `createPayment(params)` | Create payment request → returns `paymentUrl` |
 | `getPayment(orderId)` | Get payment details |
 | `getPaymentStatus(orderId)` | Check payment status |
-| `listTransactions(params?)` | List merchant transactions |
-| `getStats()` | Get merchant statistics |
+| `getStats()` | Merchant statistics (last 30 days) |
+| `createPlan(params)` / `listPlans()` | Subscription plans |
+| `subscribe(planToken, { email, method?, firstChargeDiscount? })` | Start a subscription → `url` |
+| `repricePlan(planToken, amount)` | New price for everyone on the plan |
+| `cancelSubscription(id)` | Cancel at period end |
+| `changeSubscriptionPlan(id, planToken, { idempotencyKey }?)` / `cancelScheduledPlanChange(id)` | Up/downgrade (`subscriptions:change_plan`) |
+| `listTransactions()` | Deprecated — dashboard-only, always rejects |
 | `createRefund(params, { idempotencyKey }?)` | Full / partial refund (`refunds:write`) |
 | `listRefunds({ orderId?, limit? })` | List refunds |
 | `getRefund(id)` | Get a refund |
@@ -280,11 +340,12 @@ app.listen(3000);
 
 ## Links
 
+- [Developer page](https://gembapay.com/developers)
+- [API reference](https://github.com/ivanovslavy/gembapay/blob/main/docs/api-reference.md) · [Webhooks](https://github.com/ivanovslavy/gembapay/blob/main/docs/webhooks.md) · [Integration guide](https://github.com/ivanovslavy/gembapay/blob/main/docs/integration.md)
 - [Documentation](https://gembapay.com/docs)
 - [Merchant Dashboard](https://merchant-dashboard.gembapay.com)
 - [Integration Guide](https://gembapay.com/integration)
-- [GitHub](https://github.com/ivanovslavy/gembapay)
-- [Developer Resources](https://gembapay.com/developers)
+- [GitHub](https://github.com/ivanovslavy/gembapay) · [Changelog](https://github.com/ivanovslavy/gembapay/blob/main/packages/npm/CHANGELOG.md)
 
 ## Support
 

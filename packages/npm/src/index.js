@@ -4,15 +4,17 @@ const https = require('https');
 const crypto = require('crypto');
 
 const BASE_URL = 'https://api.gembapay.com';
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const SIGNATURE_TOLERANCE_SEC = 300;
 
 class GembaPayError extends Error {
-  constructor(message, statusCode, code) {
+  constructor(message, statusCode, code, body) {
     super(message);
     this.name = 'GembaPayError';
     this.statusCode = statusCode;
     this.code = code;
+    /** The parsed error body from the API (or the raw text when it was not JSON), if any. */
+    this.body = body === undefined ? null : body;
   }
 }
 
@@ -27,7 +29,7 @@ class GembaPay {
    */
   constructor({ apiKey, webhookSecret, baseUrl, timeout } = {}) {
     if (!apiKey) {
-      throw new GembaPayError('API key is required. Get yours at https://merchant.gembapay.com', null, 'missing_api_key');
+      throw new GembaPayError('API key is required. Get yours at https://merchant-dashboard.gembapay.com (API Keys)', null, 'missing_api_key');
     }
 
     this.apiKey = apiKey;
@@ -44,9 +46,12 @@ class GembaPay {
    * @param {Object} params
    * @param {string} params.orderId - Your unique order identifier
    * @param {number} params.amount - Payment amount
-   * @param {string} [params.currency='USD'] - Currency code (51+ supported)
-   * @param {string} [params.description] - Payment description
-   * @returns {Promise<Object>} Payment request with paymentUrl
+   * @param {string} [params.currency='USD'] - ISO 4217 code (70 supported)
+   * @param {string} [params.description] - Shown on the checkout
+   * @returns {Promise<Object>} { success, orderId, paymentUrl, amountUsd, amountOriginal, currencyOriginal,
+   *   exchangeRate (units of currencyOriginal per 1 USD), allowedMethods, expiresAt }.
+   *   The request expires after 24 h. Only these four fields are sent: the API has no return URL,
+   *   customer email or metadata parameter.
    */
   async createPayment({ orderId, amount, currency = 'USD', description } = {}) {
     if (!orderId) throw new GembaPayError('orderId is required', null, 'missing_param');
@@ -74,7 +79,9 @@ class GembaPay {
   /**
    * Check payment status for one of YOUR orders (authenticated, ownership-scoped).
    * @param {string} orderId - Order identifier
-   * @returns {Promise<Object>} Payment status ({ status, orderId, amountUsd, network, completedAt, isTestMode })
+   * @returns {Promise<Object>} { success, orderId, status, amountUsd, network, completedAt, isTestMode }.
+   *   status: 'pending' | 'completed' | 'expired' | 'refunded'. `network` belongs to the crypto rail and
+   *   is not the payment provider for card / PayPal orders — use getPayment() → payment.txHash, or the webhook.
    */
   async getPaymentStatus(orderId) {
     if (!orderId) throw new GembaPayError('orderId is required', null, 'missing_param');
@@ -84,19 +91,20 @@ class GembaPay {
   // ── Merchant ─────────────────────────────────────────
 
   /**
-   * List merchant transactions
-   * @param {Object} [params] - Query parameters
-   * @returns {Promise<Object>} Transaction list
+   * @deprecated The transaction list is a dashboard (login) endpoint; the API answers 401 to an API key.
+   * Kept so existing code gets a clear error instead of a confusing 401. Use getPaymentStatus(),
+   * getPayment() and getStats(), or the dashboard.
+   * @returns {Promise<never>}
    */
-  async listTransactions(params = {}) {
-    const query = new URLSearchParams(params).toString();
-    const path = '/api/merchant/transactions' + (query ? `?${query}` : '');
-    return this._request('GET', path);
+  async listTransactions() {
+    throw new GembaPayError(
+      'listTransactions() is not available with an API key: /api/merchant/transactions is a dashboard endpoint. '
+      + 'Use getPayment(orderId), getPaymentStatus(orderId) or getStats().', null, 'not_available_with_api_key');
   }
 
   /**
-   * Get merchant statistics
-   * @returns {Promise<Object>} Payment statistics
+   * Get merchant statistics (last 30 days, USD).
+   * @returns {Promise<Object>} { success, stats: { totalRevenue, totalTransactions, successRate, recentTransactions } }
    */
   async getStats() {
     return this._request('GET', '/api/merchant/stats');
@@ -294,6 +302,93 @@ class GembaPay {
     return this._request('DELETE', `/api/v1/payment-links/${encodeURIComponent(id)}`);
   }
 
+  // ── Subscriptions ────────────────────────────────────
+  // With an API key the key decides the mode (test key → test plans only). Getting one plan, archiving a
+  // plan, listing subscribers and the metrics are dashboard-only endpoints and are therefore not here.
+
+  /**
+   * Create a subscription plan. Returns the plan object (incl. token, subscribeUrl, embedSnippet).
+   * With an externalRef that already exists, the stored plan is returned (idempotent sync) — it then has
+   * no subscribeUrl; the subscribe page is https://payment.gembapay.com/sub/<token>.
+   * @param {Object} params - { name, amount, currency?, interval?: 'day'|'week'|'month'|'year',
+   *   intervalCount?, description?, allowedMethods?: ('stripe'|'paypal')[], trialDays?, externalRef? }
+   * @returns {Promise<Object>}
+   */
+  async createPlan(params = {}) {
+    if (!params.name) throw new GembaPayError('name is required', null, 'missing_param');
+    if (!(Number(params.amount) > 0)) throw new GembaPayError('amount must be greater than 0', null, 'invalid_param');
+    const body = { ...params };
+    delete body.isTestMode; // the key decides the mode
+    return this._request('POST', '/api/subscriptions', body);
+  }
+
+  /** @returns {Promise<Object[]>} Plans of this key's mode (array, newest first) */
+  async listPlans() {
+    return this._request('GET', '/api/subscriptions');
+  }
+
+  /**
+   * Start a subscription to one of your plans from your server. Redirect the customer to the returned url.
+   * @param {string} planToken
+   * @param {Object} params - { email, method?: 'stripe'|'paypal', firstChargeDiscount?: { percent } (Stripe only) }
+   * @returns {Promise<Object>} { url, sessionId, provider } (PayPal: { url, subscriptionId, provider })
+   */
+  async subscribe(planToken, { email, method, firstChargeDiscount } = {}) {
+    if (!planToken) throw new GembaPayError('planToken is required', null, 'missing_param');
+    const body = {};
+    if (email) body.email = email;
+    if (method) body.method = method;
+    if (firstChargeDiscount) body.firstChargeDiscount = firstChargeDiscount;
+    return this._request('POST', `/api/subscriptions/plan/${encodeURIComponent(planToken)}/subscribe`, body);
+  }
+
+  /**
+   * Change the recurring price of a plan for everyone on it (Stripe, no proration — from the next renewal).
+   * @param {string} planToken @param {number} amount
+   * @returns {Promise<Object>} { token, amount, stripePriceId, migrated, failed, total }
+   */
+  async repricePlan(planToken, amount) {
+    if (!planToken) throw new GembaPayError('planToken is required', null, 'missing_param');
+    if (!(Number(amount) > 0)) throw new GembaPayError('amount must be greater than 0', null, 'invalid_param');
+    return this._request('POST', `/api/subscriptions/plan/${encodeURIComponent(planToken)}/reprice`, { amount });
+  }
+
+  /**
+   * Cancel a subscription at the end of the paid period.
+   * @param {string} subscriptionId - `subscriptionId` from the subscription.* webhooks
+   * @returns {Promise<Object>} { id, cancelAtPeriodEnd: true }
+   */
+  async cancelSubscription(subscriptionId) {
+    if (!subscriptionId) throw new GembaPayError('subscriptionId is required', null, 'missing_param');
+    return this._request('POST', `/api/subscriptions/subscribers/${encodeURIComponent(subscriptionId)}/cancel`, {});
+  }
+
+  /**
+   * Move a subscriber to another plan (same currency + interval). Dearer → now, after the prorated
+   * difference is paid (402 otherwise, nothing changes); cheaper → at the next renewal.
+   * The API key needs the "subscriptions:change_plan" permission.
+   * @param {string} subscriptionId @param {string} planToken
+   * @param {Object} [options] - { idempotencyKey } — reuse it when retrying so the difference is not charged twice
+   * @returns {Promise<Object>} { id, applied, scheduled, effectiveAt, plan, pendingPlan, prorated, … }
+   */
+  async changeSubscriptionPlan(subscriptionId, planToken, { idempotencyKey } = {}) {
+    if (!subscriptionId) throw new GembaPayError('subscriptionId is required', null, 'missing_param');
+    if (!planToken) throw new GembaPayError('planToken is required', null, 'missing_param');
+    return this._request('POST', `/api/subscriptions/subscribers/${encodeURIComponent(subscriptionId)}/change-plan`,
+      { planToken }, { 'Idempotency-Key': idempotencyKey || crypto.randomUUID() });
+  }
+
+  /**
+   * Call off a scheduled (cheaper) plan change. Needs "subscriptions:change_plan".
+   * @param {string} subscriptionId @param {Object} [options] - { idempotencyKey }
+   * @returns {Promise<Object>} { id, scheduled: false, plan, pendingPlan: null }
+   */
+  async cancelScheduledPlanChange(subscriptionId, { idempotencyKey } = {}) {
+    if (!subscriptionId) throw new GembaPayError('subscriptionId is required', null, 'missing_param');
+    return this._request('POST', `/api/subscriptions/subscribers/${encodeURIComponent(subscriptionId)}/change-plan/cancel`,
+      {}, { 'Idempotency-Key': idempotencyKey || crypto.randomUUID() });
+  }
+
   // ── Internal ─────────────────────────────────────────
 
   _request(method, path, body, extraHeaders = {}) {
@@ -317,19 +412,28 @@ class GembaPay {
         let data = '';
         res.on('data', (chunk) => data += chunk);
         res.on('end', () => {
+          let parsed;
           try {
-            const parsed = JSON.parse(data);
-            if (res.statusCode >= 400) {
-              reject(new GembaPayError(
-                parsed.message || parsed.error || `HTTP ${res.statusCode}`,
-                res.statusCode,
-                parsed.code
-              ));
-            } else {
-              resolve(parsed);
-            }
+            parsed = JSON.parse(data);
           } catch {
-            reject(new GembaPayError(`Invalid response: ${data}`, res.statusCode, 'parse_error'));
+            // Not JSON — e.g. the per-IP rate limiter answers 429 with plain text.
+            if (res.statusCode >= 400) {
+              const text = String(data || '').trim().slice(0, 300);
+              return reject(new GembaPayError(text || `HTTP ${res.statusCode}`, res.statusCode,
+                res.statusCode === 429 ? 'rate_limited' : 'http_error', text));
+            }
+            return reject(new GembaPayError(`Invalid response: ${String(data).slice(0, 300)}`, res.statusCode, 'parse_error'));
+          }
+          if (res.statusCode >= 400) {
+            // The API puts the message in `error` (some answers add a longer `message` or `details`).
+            reject(new GembaPayError(
+              (parsed && (parsed.error || parsed.message)) || `HTTP ${res.statusCode}`,
+              res.statusCode,
+              (parsed && parsed.code) || null,
+              parsed
+            ));
+          } else {
+            resolve(parsed);
           }
         });
       });

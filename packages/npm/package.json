@@ -1,13 +1,14 @@
 {
   "name": "gembapay",
-  "version": "1.4.0",
-  "description": "GembaPay \u2014 unified payment gateway for Stripe card payments and PayPal. Funds settle directly to the merchant.",
+  "version": "1.5.0",
+  "description": "GembaPay — unified payment gateway for Stripe card payments and PayPal. Funds settle directly to the merchant.",
   "main": "src/index.js",
   "types": "src/index.d.ts",
   "files": [
     "src/",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "test": "node test/test.js",
@@ -47,7 +48,7 @@
     "type": "git",
     "url": "https://github.com/ivanovslavy/gembapay"
   },
-  "homepage": "https://gembapay.com",
+  "homepage": "https://gembapay.com/developers",
   "bugs": {
     "url": "https://github.com/ivanovslavy/gembapay/issues",
     "email": "contacts@gembapay.com"

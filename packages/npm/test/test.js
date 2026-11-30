@@ -94,6 +94,94 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
   await test('setPaymentLinkStatus: PATCH', async () => { await client.setPaymentLinkStatus('l1', 'disabled'); const c = calls.pop(); assert.strictEqual(c.method, 'PATCH'); assert.deepStrictEqual(c.b, { status: 'disabled' }); });
   await test('deletePaymentLink: DELETE', async () => { await client.deletePaymentLink('l1'); assert.strictEqual(calls.pop().method, 'DELETE'); });
   await test('createPayment: validates params', () => assert.rejects(client.createPayment({}), /orderId is required/));
+  await test('createPayment: POST /api/merchant/payment-request with the four documented fields', async () => {
+    await client.createPayment({ orderId: 'O-2', amount: 12.5, currency: 'EUR', description: 'd' }); const c = calls.pop();
+    assert.strictEqual(c.method, 'POST'); assert.strictEqual(c.path, '/api/merchant/payment-request');
+    assert.deepStrictEqual(c.b, { orderId: 'O-2', amount: 12.5, currency: 'EUR', description: 'd' });
+  });
+  await test('getPayment / getPaymentStatus: merchant endpoints, orderId encoded', async () => {
+    await client.getPayment('A/1'); assert.strictEqual(calls.pop().path, '/api/merchant/payment/A%2F1');
+    await client.getPaymentStatus('A/1'); assert.strictEqual(calls.pop().path, '/api/merchant/payment-status/A%2F1');
+  });
+  await test('getStats: GET /api/merchant/stats', async () => { await client.getStats(); assert.strictEqual(calls.pop().path, '/api/merchant/stats'); });
+  await test('listTransactions: refused locally (dashboard-only endpoint), no request made', async () => {
+    const n = calls.length;
+    await assert.rejects(client.listTransactions(), (e) => e.code === 'not_available_with_api_key');
+    assert.strictEqual(calls.length, n);
+  });
+
+  // ── Subscriptions ──
+  await test('createPlan: POST /api/subscriptions, isTestMode stripped (key decides)', async () => {
+    await client.createPlan({ name: 'Pro', amount: 19.99, currency: 'EUR', interval: 'month', isTestMode: false });
+    const c = calls.pop(); assert.strictEqual(c.method, 'POST'); assert.strictEqual(c.path, '/api/subscriptions');
+    assert.deepStrictEqual(c.b, { name: 'Pro', amount: 19.99, currency: 'EUR', interval: 'month' });
+  });
+  await test('createPlan: validates name and amount', async () => {
+    await assert.rejects(client.createPlan({ amount: 1 }), /name is required/);
+    await assert.rejects(client.createPlan({ name: 'x', amount: 0 }), /amount must be/);
+  });
+  await test('listPlans: GET /api/subscriptions', async () => { await client.listPlans(); const c = calls.pop(); assert.strictEqual(c.method, 'GET'); assert.strictEqual(c.path, '/api/subscriptions'); });
+  await test('subscribe: POST /api/subscriptions/plan/:token/subscribe', async () => {
+    await client.subscribe('tok', { email: 'a@b.c', method: 'stripe', firstChargeDiscount: { percent: 20 } }); const c = calls.pop();
+    assert.strictEqual(c.path, '/api/subscriptions/plan/tok/subscribe');
+    assert.deepStrictEqual(c.b, { email: 'a@b.c', method: 'stripe', firstChargeDiscount: { percent: 20 } });
+  });
+  await test('repricePlan: POST …/reprice { amount }', async () => {
+    await client.repricePlan('tok', 34.99); const c = calls.pop();
+    assert.strictEqual(c.path, '/api/subscriptions/plan/tok/reprice'); assert.deepStrictEqual(c.b, { amount: 34.99 });
+  });
+  await test('cancelSubscription: POST /api/subscriptions/subscribers/:id/cancel', async () => {
+    await client.cancelSubscription('s1'); assert.strictEqual(calls.pop().path, '/api/subscriptions/subscribers/s1/cancel');
+  });
+  await test('changeSubscriptionPlan: planToken + Idempotency-Key', async () => {
+    await client.changeSubscriptionPlan('s1', 'p2', { idempotencyKey: 'chg-12345678' }); const c = calls.pop();
+    assert.strictEqual(c.path, '/api/subscriptions/subscribers/s1/change-plan'); assert.deepStrictEqual(c.b, { planToken: 'p2' });
+    assert.strictEqual(c.headers['Idempotency-Key'], 'chg-12345678');
+  });
+  await test('cancelScheduledPlanChange: …/change-plan/cancel with a generated Idempotency-Key', async () => {
+    await client.cancelScheduledPlanChange('s1'); const c = calls.pop();
+    assert.strictEqual(c.path, '/api/subscriptions/subscribers/s1/change-plan/cancel'); assert.match(c.headers['Idempotency-Key'], /^[0-9a-f-]{36}$/);
+  });
+
+  // ── Transport: error bodies as the API really sends them (https mocked) ──
+  const https = require('https');
+  const { EventEmitter } = require('events');
+  const realRequest = https.request;
+  const fakeHttps = (status, text) => {
+    https.request = (opts, cb) => {
+      const req = new EventEmitter();
+      req.write = () => {}; req.setTimeout = () => {}; req.destroy = () => {};
+      req.end = () => { const res = new EventEmitter(); res.statusCode = status; cb(res); res.emit('data', Buffer.from(text)); res.emit('end'); };
+      return req;
+    };
+  };
+  const raw = new GembaPay({ apiKey: 'gembapay_test_demo_key' });
+  try {
+    await test('errors: {error, code} → message + code + body', async () => {
+      fakeHttps(400, JSON.stringify({ error: 'No payment method is enabled for this merchant.', code: 'NO_PAYMENT_METHOD' }));
+      await assert.rejects(raw.createPayment({ orderId: 'x', amount: 1 }), (e) => e.statusCode === 400 && e.code === 'NO_PAYMENT_METHOD' && /No payment method/.test(e.message) && e.body.code === 'NO_PAYMENT_METHOD');
+    });
+    await test('errors: KYC 403 keeps the `error` text as message', async () => {
+      fakeHttps(403, JSON.stringify({ error: 'KYC verification required', message: 'Please complete KYC verification to use the API', kycStatus: 'pending' }));
+      await assert.rejects(raw.getStats(), (e) => e.statusCode === 403 && e.message === 'KYC verification required' && e.body.kycStatus === 'pending');
+    });
+    await test('errors: plain-text 429 from the per-IP limiter → rate_limited', async () => {
+      fakeHttps(429, 'Too many requests from this IP, please try again later.');
+      await assert.rejects(raw.getStats(), (e) => e.statusCode === 429 && e.code === 'rate_limited' && /Too many requests/.test(e.message));
+    });
+    await test('success: JSON body resolved', async () => {
+      fakeHttps(201, JSON.stringify({ success: true, orderId: 'x', paymentUrl: 'https://payment.gembapay.com/checkout/t' }));
+      const r = await raw.createPayment({ orderId: 'x', amount: 1 }); assert.strictEqual(r.paymentUrl, 'https://payment.gembapay.com/checkout/t');
+    });
+  } finally { https.request = realRequest; }
+
+  // ── Signature exactly as the GembaPay server builds it (body serialised once, t in seconds) ──
+  await test('V2: payload with unicode signed like the server verifies', () => {
+    const payload = { event: 'payment.completed', eventId: 'evt_x', payment: { orderId: 'Ü-1 €', note: 'кирилица "quotes" 🎉' } };
+    const b = JSON.stringify(payload); const t = now();
+    const header = `t=${t},v1=${crypto.createHmac('sha256', SECRET).update(`${t}.${b}`).digest('hex')}`;
+    assert.strictEqual(client.verifyWebhookV2(Buffer.from(b, 'utf8'), header), true);
+  });
 
   console.log(`\n── All ${passed} tests passed ──`);
 })();

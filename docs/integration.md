@@ -34,6 +34,18 @@ You can build and test right away with a **test** API key. **Live** keys only wo
 verification is approved in the dashboard — until then a live key answers
 `403 KYC verification required`.
 
+**KYC tiers** (monthly processed volume, counted in USD):
+
+| Tier | Documents | Volume |
+| --- | --- | --- |
+| Basic KYC | company registration document + business description | up to **$60,000 per calendar month** |
+| Full KYC (enhanced) | ID (front and back), proof of address, bank statement | no volume threshold |
+
+The dashboard shows how close you are to the threshold (green below $40,000, then yellow, orange from
+$47,500 and red from $55,000). From **$60,000/month** Full KYC is required to keep accepting payments:
+we request the additional verification and review the account. Upgrade to Full KYC any time before you
+reach the threshold.
+
 ### Step 2: Connect Payment Methods
 
 In your merchant dashboard:

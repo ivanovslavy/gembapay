@@ -94,6 +94,13 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
   await test('setPaymentLinkStatus: PATCH', async () => { await client.setPaymentLinkStatus('l1', 'disabled'); const c = calls.pop(); assert.strictEqual(c.method, 'PATCH'); assert.deepStrictEqual(c.b, { status: 'disabled' }); });
   await test('deletePaymentLink: DELETE', async () => { await client.deletePaymentLink('l1'); assert.strictEqual(calls.pop().method, 'DELETE'); });
   await test('createPayment: validates params', () => assert.rejects(client.createPayment({}), /orderId is required/));
+  await test('createPayment: expiresInMinutes is sent as given', async () => {
+    await client.createPayment({ orderId: 'O-3', amount: 5, currency: 'EUR', expiresInMinutes: 30 }); const c = calls.pop();
+    assert.strictEqual(c.b.expiresInMinutes, 30);
+  });
+  await test('createPayment: a bad expiresInMinutes never leaves the client', async () => {
+    for (const v of [4, 1441, 30.5, '30', NaN]) await assert.rejects(client.createPayment({ orderId: 'x', amount: 1, expiresInMinutes: v }), /expiresInMinutes/);
+  });
   await test('createPayment: POST /api/merchant/payment-request with the four documented fields', async () => {
     await client.createPayment({ orderId: 'O-2', amount: 12.5, currency: 'EUR', description: 'd' }); const c = calls.pop();
     assert.strictEqual(c.method, 'POST'); assert.strictEqual(c.path, '/api/merchant/payment-request');

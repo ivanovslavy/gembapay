@@ -392,7 +392,7 @@ really lost, use `payment.expired`.
 
 ### payment.expired
 
-**When:** the payment request passed `expiresAt` without being paid. Sent once, about **35–40
+**When:** the payment request passed `expiresAt` (24 h after creation, or your `expiresInMinutes`) without being paid. Sent once, about **35–40
 minutes after `expiresAt`** (a checkout that was already open is allowed to finish first).
 
 ```json

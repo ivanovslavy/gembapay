@@ -67,13 +67,30 @@ const payment = await gembapay.createPayment({
 
 // payment → { success, orderId, paymentUrl, amountUsd: '49.99', amountOriginal: 49.99,
 //             currencyOriginal: 'USD', exchangeRate: 1, allowedMethods, expiresAt }
-// exchangeRate = units of currencyOriginal per 1 USD (EUR ≈ 0.91); the request expires after 24 h.
+// exchangeRate = units of currencyOriginal per 1 USD (EUR ≈ 0.91); the request expires at expiresAt (24 h by default).
 
 // Send the customer to payment.paymentUrl as-is (unguessable token, not your orderId) —
 // a redirect or a new tab; the checkout cannot be shown in an iframe.
 // The checkout follows the customer's browser language (en/bg/es) and device theme;
 // to fix them: payment.paymentUrl + '?lang=bg&theme=light'
 res.redirect(payment.paymentUrl);
+```
+
+#### Payment with a shorter expiry
+
+By default a payment request can be paid for 24 hours. `expiresInMinutes` (whole number, 5 … 1440) makes it
+shorter — for tickets, seats or stock that you hold for the customer:
+
+```javascript
+const payment = await gembapay.createPayment({
+  orderId: 'TICKET-1001',
+  amount: 25.00,
+  currency: 'EUR',
+  description: '2 tickets',
+  expiresInMinutes: 30
+});
+
+console.log(payment.expiresAt); // 30 minutes from now — after that it cannot be paid
 ```
 
 After paying, the customer stays on GembaPay's confirmation page — there is no return URL. Mark the

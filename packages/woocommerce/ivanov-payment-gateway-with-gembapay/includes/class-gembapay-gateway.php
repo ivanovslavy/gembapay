@@ -160,6 +160,18 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 				'type'        => 'title',
 				'description' => __( 'Cards, Apple Pay, Google Pay and Link (via Stripe), and PayPal — whatever you connected in the GembaPay dashboard. After paying, the customer sees the GembaPay confirmation page; the order is updated by the webhook and WooCommerce emails the customer.', 'ivanov-payment-gateway-with-gembapay' ),
 			),
+			'expires_minutes' => array(
+				'title'             => __( 'Payment time limit (minutes)', 'ivanov-payment-gateway-with-gembapay' ),
+				'type'              => 'number',
+				'default'           => '',
+				'placeholder'       => '1440',
+				'custom_attributes' => array(
+					'min'  => '5',
+					'max'  => '1440',
+					'step' => '1',
+				),
+				'description'       => __( 'How long the customer can pay an order, 5 to 1440 minutes. Empty = 24 hours.', 'ivanov-payment-gateway-with-gembapay' ),
+			),
 			'debug'           => array(
 				'title'       => __( 'Debug Log', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'checkbox',
@@ -321,7 +333,8 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 				/* translators: %s: order number */
 				__( 'Order #%s', 'ivanov-payment-gateway-with-gembapay' ),
 				$order->get_order_number()
-			)
+			),
+			absint( $this->get_option( 'expires_minutes' ) )
 		);
 
 		if ( is_wp_error( $response ) || empty( $response['paymentUrl'] ) ) {

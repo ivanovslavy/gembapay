@@ -4,7 +4,7 @@ const https = require('https');
 const crypto = require('crypto');
 
 const BASE_URL = 'https://api.gembapay.com';
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const SIGNATURE_TOLERANCE_SEC = 300;
 
 class GembaPayError extends Error {
@@ -48,17 +48,24 @@ class GembaPay {
    * @param {number} params.amount - Payment amount
    * @param {string} [params.currency='USD'] - ISO 4217 code (70 supported)
    * @param {string} [params.description] - Shown on the checkout
+   * @param {number} [params.expiresInMinutes=1440] - How long it can be paid: whole minutes, 5 … 1440
    * @returns {Promise<Object>} { success, orderId, paymentUrl, amountUsd, amountOriginal, currencyOriginal,
    *   exchangeRate (units of currencyOriginal per 1 USD), allowedMethods, expiresAt }.
-   *   The request expires after 24 h. Only these four fields are sent: the API has no return URL,
+   *   The request expires at expiresAt (24 h by default). Only these fields are sent: the API has no return URL,
    *   customer email or metadata parameter.
    */
-  async createPayment({ orderId, amount, currency = 'USD', description } = {}) {
+  async createPayment({ orderId, amount, currency = 'USD', description, expiresInMinutes } = {}) {
     if (!orderId) throw new GembaPayError('orderId is required', null, 'missing_param');
     if (!amount || amount <= 0) throw new GembaPayError('amount must be greater than 0', null, 'invalid_param');
 
     const body = { orderId, amount, currency };
     if (description) body.description = description;
+    if (expiresInMinutes !== undefined && expiresInMinutes !== null) {
+      if (!Number.isInteger(expiresInMinutes) || expiresInMinutes < 5 || expiresInMinutes > 1440) {
+        throw new GembaPayError('expiresInMinutes must be a whole number between 5 and 1440', null, 'invalid_param');
+      }
+      body.expiresInMinutes = expiresInMinutes;
+    }
 
     return this._request('POST', '/api/merchant/payment-request', body);
   }

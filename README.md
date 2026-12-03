@@ -191,6 +191,9 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 # → 201 { "paymentUrl": "https://payment.gembapay.com/checkout/<token>", ... }
 ```
 
+The request can be paid for 24 hours. To reserve something for a shorter time add `expiresInMinutes`
+(5 … 1440), e.g. `"expiresInMinutes":30`.
+
 Send the customer to `paymentUrl` (redirect or new tab — the checkout cannot be framed), then mark the
 order paid when the signed `payment.completed` webhook arrives. Test keys (`gembapay_test_…`) work
 before KYC; Stripe or PayPal must be connected in the dashboard first. Details:

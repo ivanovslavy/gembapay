@@ -4,7 +4,7 @@ Tags: woocommerce, payment gateway, apple pay, google pay, paypal
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -35,7 +35,7 @@ Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Ap
 4. GembaPay shows its own payment confirmation page (GembaPay does not redirect the customer back to the shop)
 5. The order is marked paid by a signed webhook and WooCommerce sends the customer the usual order email
 
-The payment request stays payable for 24 hours; the plugin keeps WooCommerce from cancelling the unpaid order before then. With the payment.expired webhook switched on, an order that was never paid is cancelled when the request expires.
+The payment request stays payable for 24 hours, or for the payment time limit you set in the plugin settings (5 to 1440 minutes); the plugin keeps WooCommerce from cancelling the unpaid order before then. With the payment.expired webhook switched on, an order that was never paid is cancelled when the request expires.
 
 = Requirements =
 
@@ -132,6 +132,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 
 == Changelog ==
 
+= 1.5.0 =
+* New: optional payment time limit (5 to 1440 minutes) in the settings. Empty keeps the 24 hours as before.
+
 = 1.4.0 =
 * New: Test mode with separate test and live API keys. Test orders are refunded with the test key, live orders with the live key; a key with the wrong prefix is refused on save. Settings from 1.3.x with a test key are moved to the test key field automatically.
 * New: WooCommerce Cart and Checkout blocks support.
@@ -170,6 +173,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+Optional payment time limit; no change unless you set it.
 
 = 1.4.0 =
 Test mode with separate keys, block checkout support, stricter webhook signatures and a fix for partial refunds being recorded twice. Recommended update.

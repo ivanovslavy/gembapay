@@ -19,6 +19,8 @@ declare module 'gembapay' {
     currency?: string;
     /** Shown on the checkout */
     description?: string;
+    /** How long the request can be paid: whole minutes, 5 … 1440 (default 1440 = 24 h) */
+    expiresInMinutes?: number;
   }
 
   export type PaymentRequestStatus = 'pending' | 'completed' | 'expired' | 'refunded' | (string & {});
@@ -35,7 +37,7 @@ declare module 'gembapay' {
     /** Units of currencyOriginal per 1 USD (amountUsd = amountOriginal / exchangeRate) */
     exchangeRate: number;
     allowedMethods: ('stripe' | 'paypal' | (string & {}))[];
-    /** 24 h after creation */
+    /** Creation + expiresInMinutes (24 h by default) */
     expiresAt: string;
   }
 

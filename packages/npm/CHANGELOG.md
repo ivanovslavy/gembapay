@@ -1,5 +1,11 @@
 # Changelog — `gembapay` (npm)
 
+## 1.6.0 — 2026-12-04
+
+**Added**
+- `createPayment({ expiresInMinutes })` — how long the payment request can be paid (whole minutes, 5 … 1440;
+  default 24 hours, as before).
+
 ## 1.5.0 — 2026-11-30
 
 Aligned with the GembaPay API as it runs today.

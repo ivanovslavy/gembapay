@@ -258,8 +258,27 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 ```
 
 `exchangeRate` is units of the order currency per 1 USD (`amountUsd = amountOriginal / exchangeRate`).
-`allowedMethods` lists what the checkout will offer. Only `orderId`, `amount`, `currency` and
-`description` are read; the request expires after 24 hours.
+`allowedMethods` lists what the checkout will offer. Only `orderId`, `amount`, `currency`, `description`
+and `expiresInMinutes` are read.
+
+**Expiry.** The request can be paid for 24 hours. Send `expiresInMinutes` (whole number, 5 … 1440) to
+make it shorter, for example while you hold tickets or stock:
+
+```bash
+curl -X POST https://api.gembapay.com/api/merchant/payment-request \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "amount": 25.00,
+    "currency": "EUR",
+    "orderId": "TICKET-1001",
+    "description": "2 tickets",
+    "expiresInMinutes": 30
+  }'
+```
+
+After `expiresAt` the checkout says that the time is up and the request can no longer be paid. See
+[Expiry](api-reference.md#expiry) for the details.
 
 ### Checkout and redirect
 

@@ -3,7 +3,7 @@
  * Plugin Name: Ivanov Payment Gateway with GembaPay
  * Plugin URI: https://gembapay.com/woocommerce
  * Description: Accept cards, Apple Pay, Google Pay and PayPal in WooCommerce with the GembaPay checkout. Funds settle directly to the merchant; refunds, expired payments and disputes update the order automatically.
- * Version: 1.4.0
+ * Version: 1.5.0
  * Author: GEMBA EOOD
  * Author URI: https://gembapay.com
  * License: GPL-2.0-or-later
@@ -22,7 +22,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'GEMBAPAY_VERSION', '1.4.0' );
+define( 'GEMBAPAY_VERSION', '1.5.0' );
 define( 'GEMBAPAY_PLUGIN_FILE', __FILE__ );
 define( 'GEMBAPAY_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GEMBAPAY_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -72,7 +72,7 @@ function gembapay_init() {
 	add_action( 'woocommerce_api_gembapay_webhook', array( 'GembaPay_Webhook', 'handle' ) );
 
 	// GembaPay does not send the customer back after paying, and a payment request stays payable for
-	// 24 hours. Keep WooCommerce from cancelling the unpaid order (hold-stock timer) before then.
+	// 24 hours (or the time set in the settings). Keep WooCommerce from cancelling the unpaid order (hold-stock timer) before then.
 	add_filter( 'woocommerce_cancel_unpaid_order', 'gembapay_keep_unpaid_order_until_expiry', 10, 2 );
 
 	add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), 'gembapay_plugin_links' );

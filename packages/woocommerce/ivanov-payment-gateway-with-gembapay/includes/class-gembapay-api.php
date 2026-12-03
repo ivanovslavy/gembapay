@@ -43,23 +43,27 @@ class GembaPay_API {
 
 	/**
 	 * Create a payment request: POST /api/merchant/payment-request. The backend reads exactly
-	 * orderId, amount, currency and description; it answers 201 with paymentUrl, amountUsd,
-	 * amountOriginal, currencyOriginal, exchangeRate, allowedMethods and expiresAt (24 hours).
+	 * orderId, amount, currency, description and expiresInMinutes; it answers 201 with paymentUrl, amountUsd,
+	 * amountOriginal, currencyOriginal, exchangeRate, allowedMethods and expiresAt (24 hours by default).
 	 * Test or live is decided by the key prefix (gembapay_test_ / gembapay_live_).
 	 *
 	 * @param string $order_id    Order ID.
 	 * @param float  $amount      Amount.
 	 * @param string $currency    Currency code.
 	 * @param string $description Description.
+	 * @param int    $expires_in_minutes Minutes the request can be paid (5-1440); 0 = GembaPay default (24 hours).
 	 * @return array|WP_Error
 	 */
-	public function create_payment( $order_id, $amount, $currency = 'USD', $description = '' ) {
+	public function create_payment( $order_id, $amount, $currency = 'USD', $description = '', $expires_in_minutes = 0 ) {
 		$payload = array(
 			'orderId'     => $order_id,
 			'amount'      => floatval( $amount ),
 			'currency'    => strtoupper( (string) $currency ),
 			'description' => $description,
 		);
+		if ( $expires_in_minutes >= 5 && $expires_in_minutes <= 1440 ) {
+			$payload['expiresInMinutes'] = (int) $expires_in_minutes;
+		}
 
 		return $this->request( 'POST', '/api/merchant/payment-request', $payload );
 	}

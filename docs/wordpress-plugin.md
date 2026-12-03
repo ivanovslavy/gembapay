@@ -7,11 +7,11 @@
 ## Overview
 
 **Plugin:** Ivanov Payment Gateway with GembaPay — slug `ivanov-payment-gateway-with-gembapay`
-**Version:** 1.4.0 · WordPress 6.0+ (tested up to 7.1) · WooCommerce 7.0+ (tested up to 11.2) · PHP 8.0+
+**Version:** 1.5.0 · WordPress 6.0+ (tested up to 7.1) · WooCommerce 7.0+ (tested up to 11.2) · PHP 8.0+
 **Download:** [WordPress.org plugin directory](https://wordpress.org/plugins/ivanov-payment-gateway-with-gembapay/) or
 [gembapay.com/ivanov-payment-gateway-with-gembapay.zip](https://gembapay.com/ivanov-payment-gateway-with-gembapay.zip)
 
-> **Version note.** This page describes version **1.4.0** — the ZIP above and the source in
+> **Version note.** This page describes version **1.5.0** — the ZIP above and the source in
 > [`packages/woocommerce/`](../packages/woocommerce/). The WordPress.org directory can lag behind:
 > check the version it shows. Versions before 1.3.0 verify only the legacy signature and cannot
 > refund from WooCommerce; versions before 1.4.0 have a single API key field (no test/live switch).
@@ -49,7 +49,7 @@ to date — paid, refunded, expired, disputed.
 - **Test mode** with separate test and live API keys; a test payment never completes a live order
 - Webhooks verified with the timestamped **Signature-V2** (replay protection)
 - Classic checkout and the WooCommerce Cart / Checkout **blocks**
-- Unpaid orders are not auto-cancelled by WooCommerce while the GembaPay payment request (24 h) can still be paid
+- Unpaid orders are not auto-cancelled by WooCommerce while the GembaPay payment request (24 h, or the *Payment time limit* from the settings) can still be paid
 - HPOS (custom order tables) compatible
 
 ---
@@ -174,7 +174,8 @@ The order emails, and the WooCommerce order-received page when the customer open
 redirects the customer to the GembaPay checkout; after paying they see GembaPay's confirmation page.
 The WooCommerce order is updated by the `payment.completed` webhook, independent of where the
 customer goes next, and WooCommerce emails the customer the usual order confirmation. The payment
-request stays payable for 24 hours; with `payment.expired` switched on, an order that was never paid
+request stays payable for 24 hours, or for the **Payment time limit (minutes)** set in the plugin settings
+(5 … 1440; empty = 24 hours); with `payment.expired` switched on, an order that was never paid
 is cancelled when it expires.
 
 ---

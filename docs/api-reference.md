@@ -110,9 +110,11 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 | `amount` | number or numeric string | yes | Greater than 0, at most 1,000,000, in `currency`. |
 | `currency` | string | no | ISO 4217 code, default `USD`. 70 currencies; list: [`GET /api/customer/currencies`](#currencies-and-conversion). |
 | `description` | string | no | Shown on the checkout. Default `Payment for <orderId>`. |
+| `expiresInMinutes` | integer | no | How long the request can be paid, **5 … 1440** minutes. Default `1440` (24 hours). |
 
-No other fields are read: there is **no** `customerEmail`, `metadata`, `returnUrl`/`successUrl`/
-`cancelUrl` or expiry parameter. A payment request **expires 24 hours** after creation.
+No other fields are read: there is **no** `customerEmail`, `metadata` or `returnUrl`/`successUrl`/
+`cancelUrl` parameter.
+By default a payment request **expires 24 hours** after creation — see [Expiry](#expiry).
 
 **Whole-unit currencies.** JPY, KRW, VND, CLP, PYG, ISK and UGX take whole amounts only (`1000`,
 not `1000.50`), otherwise `400`. **Cards are not available** in KWD, BHD, OMR, JOD, GHS and VES —
@@ -142,12 +144,36 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 | `amountUsd` | The amount in USD, decimal string. For reporting; the customer pays `amountOriginal` in `currencyOriginal`. |
 | `exchangeRate` | **Units of `currencyOriginal` per 1 USD** — `amountUsd = amountOriginal / exchangeRate` (EUR ≈ 0.91, JPY ≈ 150). `1` for USD. |
 | `allowedMethods` | Methods the checkout offers: `stripe` (card, Apple Pay, Google Pay, Link) and/or `paypal` — those connected **and** enabled in Payment Settings. Treat any other value as informational. |
-| `expiresAt` | 24 h after creation. |
+| `expiresAt` | When the request stops being payable: creation + `expiresInMinutes` (default 24 h). |
 
 **Errors:** `400` `orderId and amount are required` · `Invalid amount - must be a positive number` ·
 `amount exceeds the maximum allowed (1,000,000)` · whole-unit currency message · `Currency conversion failed`
-(with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD`; `409 Order ID already exists`;
+(with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY`; `409 Order ID already exists`;
 `401`/`403` see [Authentication](#authentication-and-modes).
+
+### Expiry
+
+Without `expiresInMinutes` a payment request can be paid for **24 hours**. Set a shorter time when you
+hold something for the customer (tickets, seats, stock):
+
+```bash
+# Reserve for 30 minutes
+curl -X POST https://api.gembapay.com/api/merchant/payment-request \
+  -H "Authorization: Bearer $GEMBAPAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"orderId":"TICKET-1001","amount":25.00,"currency":"EUR","description":"2 tickets","expiresInMinutes":30}'
+# → 201 { ..., "expiresAt": "<30 minutes from now>" }
+```
+
+- The checkout shows the remaining time in the last hour and a clear message once it is over.
+- After `expiresAt` the request cannot be paid: the card and PayPal steps answer `410` with
+  `"code": "PAYMENT_EXPIRED"`, a PayPal approval that comes too late is not captured (no money is taken),
+  and a card page that is still open at Stripe is closed within about 30 seconds.
+- A customer who presses *Pay* in the very last moment can still complete the payment. Treat a
+  `payment.completed` that arrives after `expiresAt` as paid: deliver, or refund it.
+- `expiresInMinutes` outside 5 … 1440, or not a whole number, answers `400` with `"code": "INVALID_EXPIRY"`.
+- `payment.expired` is sent about 35–40 minutes after `expiresAt`; to release stock exactly on time use
+  `expiresAt` from the response.
 
 ---
 
@@ -237,7 +263,7 @@ query string of `paymentUrl`.
 ```
 
 **Status values** of a payment request: `pending` (not paid yet), `completed` (paid), `expired`
-(not paid within 24 h), `refunded` (fully refunded; a partial refund keeps `completed`). Treat any
+(not paid before `expiresAt`), `refunded` (fully refunded; a partial refund keeps `completed`). Treat any
 other value as "not paid".
 
 Both endpoints look the order up by `orderId` in your account regardless of the key's mode (a test
@@ -751,12 +777,13 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 | Status | Typical cause |
 |--------|---------------|
 | `200` / `201` | OK / created (payment requests, refunds, links, plans, subscribe). |
-| `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `idempotency_key_required`. |
+| `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `idempotency_key_required`. |
 | `401` | `No API key provided`, `Invalid API key format`, `Invalid or expired token` (unknown/revoked key, or an API key on a dashboard endpoint), `API key is disabled`, `API key has expired`, `Merchant account is not active`. |
 | `402` | A subscription upgrade whose difference was not paid. |
 | `403` | `KYC verification required` (live key before KYC approval), `Domain not allowed` (domain binding), `missing_scope`. |
 | `404` | `Order not found` and other unknown or other-mode objects. |
 | `409` | `Order ID already exists`; `already_refunded`, `not_refundable`; `idempotency_in_progress`; `link_unavailable:<reason>`. |
+| `410` | `PAYMENT_EXPIRED` — the payment request is past `expiresAt` (checkout endpoints). |
 | `422` | `idempotency_key_reused`. |
 | `429` | Rate limit. The per-IP limiter answers with **plain text** (`Too many requests from this IP, please try again later.`); `/api/v1` answers JSON with `code: "rate_limited"`. |
 | `500` | Server error (`Failed to create payment request` with `details`). Safe to retry a payment request with the same `orderId` only after checking it does not exist (`payment-status` → `404`). |

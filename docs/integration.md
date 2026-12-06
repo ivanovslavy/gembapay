@@ -33,7 +33,7 @@ This guide walks you through integrating GembaPay into your website or applicati
 You can build and test right away with a **test** API key. **Live** keys only work once your KYC
 is approved — until then a live key answers `403` with `"code": "kyc_required"`.
 
-**Verification is automatic.** Submit your company details in **Dashboard → KYC**. GembaPay checks them
+**Verification is automatic.** Submit your company details and the company registration document in **Dashboard → KYC**. GembaPay checks them
 with Gemba Verify (GEMBA IT's verification service): the company in the official business register
 (Bulgaria, France, Norway, Czechia, Poland) and the VAT number in VIES, sanctions screening of the company
 and its representative, and the representative's identity — an ID document plus a live selfie at Stripe
@@ -51,10 +51,10 @@ High-risk accounts are always reviewed by a person, and GembaPay can review or c
 
 **KYC tiers** (monthly processed volume, counted in USD):
 
-| Tier | Requirements | Volume |
+| Tier | Documents and checks | Volume |
 | --- | --- | --- |
-| Limited | company verified, identity not yet verified (or no online register for the country) | live payments stop once the calendar month's live volume reaches **5,000 €**; verify your identity to lift it |
-| Basic KYC | company verified in the register + identity of the representative (ID + live selfie) | up to **$60,000 per calendar month** |
+| Limited | company registration document + business description; identity not verified yet (or no online register for the country) | live payments stop once the calendar month's live volume reaches **5,000 €**; verify your identity to lift it |
+| Basic KYC | company registration document + business description; company checked in the register; identity of the representative (ID + live selfie at Stripe) | up to **$60,000 per calendar month** |
 | Full KYC (enhanced) | ID (front and back), proof of address, bank statement | no volume threshold |
 
 At the Limited cap a live key answers `403` with `"code": "monthly_limit_reached"` (see the

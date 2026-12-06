@@ -33,37 +33,48 @@ This guide walks you through integrating GembaPay into your website or applicati
 You can build and test right away with a **test** API key. **Live** keys only work once your KYC
 is approved — until then a live key answers `403` with `"code": "kyc_required"`.
 
-**Verification is automatic.** Submit your company details and the company registration document in **Dashboard → KYC**. GembaPay checks them
-with Gemba Verify (GEMBA IT's verification service): the company in the official business register
-(Bulgaria, France, Norway, Czechia, Poland) and the VAT number in VIES, sanctions screening of the company
-and its representative, and the representative's identity — an ID document plus a live selfie at Stripe
-(Stripe Identity), started with **Dashboard → KYC → Verify my identity** (works on a phone, about 2 minutes).
-The verified person must be a current manager of the company in the register. A decision usually takes
-minutes:
+**Verification is automatic.** Enter the company registration number in **Dashboard → KYC** — the
+company name, address and legal representatives come from the official register (nothing to upload).
+GembaPay checks the company with Gemba Verify (GEMBA IT's verification service): the company in the
+official business register (Bulgaria, France, Norway, Czechia, Poland) and the VAT number in VIES, and
+sanctions screening of the company and its representative. Then **one legal representative** verifies
+their identity — an ID document plus a live selfie at Stripe (Stripe Identity, about 2 minutes on a phone):
 
-- all checks, including identity, pass → **approved** (Basic tier);
-- identity not verified yet, or a country without an online register → **approved on the Limited tier**
-  (see below) — verify your identity to lift the limit;
+- if the representative registered the account: **Dashboard → KYC → "I am … — verify now"**;
+- otherwise: **Dashboard → KYC → "Send the link to …"** — the representative gets a one-time link by
+  e-mail (valid 7 days, up to 3 attempts; a new link replaces the old one) and the KYC page shows where it
+  was sent, until when it is valid, whether it was opened and the attempts.
+
+**The register decides, not the job title.** Only a person registered as a legal representative
+(e.g. Bulgaria: Управител / Представляващ, an AD's executive director; France: Président / Directeur
+général / Gérant; Norway: Daglig leder / Styrets leder / Innehaver; Czechia: jednatel / člen
+představenstva; Poland: Prezes / członek zarządu) can confirm the company — someone titled CEO who is not
+registered as a representative cannot. **One representative is enough**, even where the articles require
+joint representation. A decision usually takes minutes:
+
+- the company and one legal representative's identity are verified → **approved, Full** (no limit);
+- the company is active in the register and not sanctioned, but no representative has verified yet (or a
+  country without an online register) → **approved, Limited** (see below);
 - sanctions match, or a deleted or insolvent company → **rejected**;
 - missing or failed data → no decision yet: the dashboard shows the reasons, fix them and resubmit.
 
 High-risk accounts are always reviewed by a person, and GembaPay can review or change any decision manually.
 
-**KYC tiers** (monthly processed volume):
+**Modes:**
 
-| Tier | Documents and checks | Volume |
+| Mode | When | Live payments |
 | --- | --- | --- |
-| Limited | company registration document + business description; identity not verified yet (or no online register for the country) | live payments stop once the calendar month's live volume reaches **€5,000**; verify your identity to lift it |
-| Basic KYC | company registration document + business description; company checked in the register; identity of the representative (ID + live selfie at Stripe) | up to **€60,000 per calendar month** |
-| Full KYC (enhanced) | ID (front and back), proof of address, bank statement | no volume threshold |
+| Test | always (test keys) | none — test payments only, no checks |
+| Limited | company active in the register and not sanctioned; no legal representative has verified their identity yet (or no online register for the country) | up to **€3,000 per calendar month** and **€100 per calendar day** |
+| Full | one legal representative from the register has verified their identity | no limit |
 
-At the Limited cap a live key answers `403` with `"code": "monthly_limit_reached"` (see the
-[API reference](api-reference.md#authentication-and-modes)); test mode is not affected.
-
-The dashboard shows how close you are to the threshold (green below €40,000, then yellow, orange from
-€47,500 and red from €55,000). From **€60,000/month** Full KYC is required to keep accepting payments:
-we request the additional verification and review the account. Upgrade to Full KYC any time before you
-reach the threshold.
+In **Limited** mode both limits are enforced for every live payment: a payment that would take the
+month's or the day's confirmed live volume **over** a limit is refused — `403` with
+`"code": "monthly_limit_reached"` or `"code": "daily_limit_reached"` (see the
+[API reference](api-reference.md#authentication-and-modes)). Reaching a limit exactly is allowed. The day
+starts at 00:00 UTC, the month on the 1st (UTC). Amounts in other currencies are converted to euro; if the
+rate is not available the payment is refused rather than allowed. Test payments never count. Both limits
+are lifted as soon as a legal representative is verified.
 
 ### Step 2: Connect Payment Methods
 
@@ -613,7 +624,7 @@ prefix) so a later live order does not collide with `409`.
 
 ### Pre-Launch Checklist
 
-- [ ] KYC verification approved (live keys answer `403 kyc_required` before that); on the Limited tier, identity verified to lift the €5,000/month cap
+- [ ] KYC verification approved (live keys answer `403 kyc_required` before that); in Limited mode, a legal representative verified to lift the €3,000/month and €100/day limits
 - [ ] Stripe and/or PayPal connected and enabled
 - [ ] Live API key generated (with the permissions you need)
 - [ ] Update webhook URL to production

@@ -504,7 +504,7 @@ their **own flat payload** — no `payment` wrapper and **no `orderId`**:
 | Event | When | Handle |
 |-------|------|--------|
 | `subscription.activated` | The subscription became active | Grant access. |
-| `subscription.payment` | A cycle was paid (`amount`, `currency`, `paymentMethod`, **`reason`**) | Extend access by one period, once per `eventId` — **unless `reason` is `plan_change`**, which is the prorated difference of an upgrade: money, but not a period. Treat `reason: 'cycle'` (or absent, for deliveries sent before 2026-10-29) as a renewal. |
+| `subscription.payment` | A cycle was paid (`amount`, `currency`, `paymentMethod`, **`reason`**) | Extend access by one period, once per `eventId` — **unless `reason` is `plan_change`**, which is the prorated difference of an upgrade: money, but not a period. Treat `reason: 'cycle'` (or absent, on older deliveries: Stripe before 2026-10-29, PayPal before 2026-12-06) as a renewal. |
 | `subscription.payment_failed` | A cycle charge failed and will be retried (Stripe's retries; PayPal after 1, 3 and 5 days) | Warn the customer; keep access during the retry window. |
 | `subscription.canceled` | The subscription ended | Remove access at the end of the paid period. |
 | `subscription.plan_changed` | The subscriber is on another plan from now (`fromPlanToken`, `toPlanToken`, `fromAmount`, `toAmount`, `prorated`, `effectiveAt`) | Change what they may use **at this moment**. A dearer plan arrives here only after the prorated difference was actually paid. |

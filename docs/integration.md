@@ -78,6 +78,29 @@ starts at 00:00 UTC, the month on the 1st (UTC). Amounts in other currencies are
 rate is not available the payment is refused rather than allowed. Test payments never count. Both limits
 are lifted as soon as a legal representative is verified.
 
+**Subscriptions in Limited mode.** Every paid cycle (card or PayPal) counts toward the same limits, and
+renewals are checked too (since 2026-12-07; GembaPay looks every 5 minutes and after every paid cycle):
+
+- when the month's or the day's limit has been **reached**, or a renewal due within the next 3 hours
+  **would exceed** one, the renewals stop: card subscriptions are paused at Stripe (the renewal invoice
+  is voided — nothing is charged), PayPal subscriptions billed by GembaPay have the cycle moved to the
+  reset, and older PayPal-billed subscriptions are suspended at PayPal;
+- they resume automatically when the limit period resets (00:00 UTC for the day, the 1st of the month
+  for the month) and the account is under the limits again — or at once when a legal representative is
+  verified (Full mode);
+- a renewal that was not charged sends **no** `subscription.payment` webhook, so your system does not
+  extend the subscriber's access for it. No other event is sent either: there is no "paused" event, and
+  `subscription.payment_failed` is **not** sent for it (that event means "failed, will be retried").
+  The subscription keeps its status (`active`); in the dashboard's subscriber list it is marked
+  `pausedByLimit: true` with `pausedByLimitUntil`.
+
+**Ongoing checks.** Gemba Verify re-checks the official business register every month, and the
+sanctions lists. If the person who confirmed the company is no longer registered as its legal
+representative, or the company is no longer active, the confirmation is withdrawn in every GEMBA product
+that relies on it and the account returns to **Limited** until a current legal representative confirms it
+again. A confirmation is valid for 3 years from the identity check; the same person's confirmation can be
+reused in other GEMBA products only for the same confirmed e-mail address.
+
 ### Step 2: Connect Payment Methods
 
 In your merchant dashboard:
@@ -193,6 +216,7 @@ Subscription ACTIVE — charged each cycle (Stripe Billing / GembaPay for PayPal
         │
         ├──► each paid cycle  → recorded in Transactions + subscription.payment webhook
         ├──► failed cycle     → subscription.payment_failed, retried (PayPal: after 1, 3, 5 days)
+        ├──► Limited mode, limit reached → renewals paused, no webhook, resume on the reset / on Full
         │
         ▼
 Customer cancels via Manage page (cancel-at-period-end)

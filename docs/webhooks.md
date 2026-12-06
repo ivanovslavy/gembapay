@@ -516,6 +516,12 @@ subscriber moves to a dearer plan (both rails), and `cycle` for a renewal. A rec
 them apart extends the customer's paid-through date by a whole period and bills them a full cycle for a
 part-period difference — so if you grant access or issue documents on this event, branch on it.
 
+**Limited mode (unverified accounts):** when the account's monthly or daily limit stops a renewal, the
+renewal is not charged and **no** subscription event is sent for it — neither `subscription.payment`
+nor `subscription.payment_failed` (there is no "paused" event). Do not extend access without a
+`subscription.payment`. Renewals resume by themselves after the limit period resets or once the account
+is verified; see [Integration → Modes](integration.md#step-1-register-as-a-merchant).
+
 `paymentMethod` on `subscription.payment` is `card` / `apple_pay` / `google_pay` / `link`, or `null`
 for PayPal. For PayPal, `eventId` is PayPal's capture id and `providerSubscriptionId` the id of the
 saved PayPal. Subscription events use `isTestMode` (not `testMode`).

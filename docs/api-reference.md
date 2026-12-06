@@ -667,7 +667,9 @@ These need the dashboard login; an API key answers `401`.
 - `GET /api/subscriptions/subscribers?planId=…` → array of `{ id, planId, planName, planToken, amount,
   currency, interval, intervalCount, customerEmail, provider, status, currentPeriodEnd,
   cancelAtPeriodEnd, createdAt, canceledAt, isTestMode, billingMode, pendingPlanId, pendingPlanName,
-  pendingPlanAmount, pendingPlanToken, pendingPlanAt, planChangedAt }`.
+  pendingPlanAmount, pendingPlanToken, pendingPlanAt, planChangedAt, pausedByLimit, pausedByLimitUntil }`.
+  `pausedByLimit` is `true` while renewals are stopped by the Limited mode's monthly/daily limit
+  (`pausedByLimitUntil` = the reset at which GembaPay resumes them).
 - `GET /api/subscriptions/metrics` → `{ activeCount, totalCount, canceledCount, mrr, mrrByCurrency,
   churnRate, test: { activeCount, totalCount } }` — live subscriptions only; `churnRate` is a
   percentage (`3.1` = 3.1 %).

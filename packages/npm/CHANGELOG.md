@@ -1,5 +1,15 @@
 # Changelog — `gembapay` (npm)
 
+## 1.6.2 — 2026-12-06
+
+README and types only — no runtime change (errors already carried the API's `code` and body).
+
+**Changed**
+- README: Limited mode (no legal representative verified yet) caps live payments at €3,000 per calendar month and
+  €100 per calendar day; a payment that would exceed a limit answers `403` with `code` `monthly_limit_reached` or
+  `daily_limit_reached` and `body.limits`. `GembaPayError.code` lists `kyc_required`, `monthly_limit_reached`,
+  `daily_limit_reached`. Test for the daily-limit 403.
+
 ## 1.6.1 — 2026-12-06
 
 Types and README only — no runtime change.

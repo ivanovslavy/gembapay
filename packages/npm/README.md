@@ -51,7 +51,10 @@ console.log(payment.allowedMethods);
 Before the first call: connect Stripe and/or PayPal in the
 [merchant dashboard](https://merchant-dashboard.gembapay.com) — also for test mode, otherwise the API
 answers `400` with `code: 'NO_PAYMENT_METHOD'`. Test keys work before KYC; live keys need approved KYC
-(`403 KYC verification required`). Use the key on your server only.
+(`403 KYC verification required`, `code: 'kyc_required'`). In **Limited** mode (no legal representative has
+verified their identity yet) live payments are capped at €3,000 per calendar month and €100 per calendar day: a
+payment that would exceed a limit answers `403` with `code: 'monthly_limit_reached'` or `'daily_limit_reached'`
+(`err.body.limits` holds the limits and what is used). Use the key on your server only.
 
 ## Usage
 

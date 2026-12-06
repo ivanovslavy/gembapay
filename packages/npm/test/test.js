@@ -172,6 +172,10 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
       fakeHttps(403, JSON.stringify({ error: 'KYC verification required', message: 'Please complete KYC verification to use the API', kycStatus: 'pending' }));
       await assert.rejects(raw.getStats(), (e) => e.statusCode === 403 && e.message === 'KYC verification required' && e.body.kycStatus === 'pending');
     });
+    await test('errors: Limited-mode 403 daily_limit_reached → code + limits in body', async () => {
+      fakeHttps(403, JSON.stringify({ error: 'Daily limit reached', code: 'daily_limit_reached', message: 'This payment would exceed the daily limit of 100 €', kycTier: 'limited', limits: { monthlyCapEur: 3000, dailyCapEur: 100, monthUsedEur: 40, dayUsedEur: 60 } }));
+      await assert.rejects(raw.createPayment({ orderId: 'x', amount: 50, currency: 'EUR' }), (e) => e.statusCode === 403 && e.code === 'daily_limit_reached' && e.message === 'Daily limit reached' && e.body.limits.dailyCapEur === 100);
+    });
     await test('errors: plain-text 429 from the per-IP limiter → rate_limited', async () => {
       fakeHttps(429, 'Too many requests from this IP, please try again later.');
       await assert.rejects(raw.getStats(), (e) => e.statusCode === 429 && e.code === 'rate_limited' && /Too many requests/.test(e.message));

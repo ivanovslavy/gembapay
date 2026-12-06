@@ -64,7 +64,7 @@ Live: gembapay_live_<48 hex characters>
   until the merchant's KYC is approved.
 - **Limited tier cap.** A merchant approved on the **Limited** tier (identity not verified yet, or a
   country without an online business register) can take live payments until the calendar month's
-  live volume reaches **5,000 €**. From then on every **live**-key request answers
+  live volume reaches **€5,000**. From then on every **live**-key request answers
   `403 { "error": "Monthly limit reached", "code": "monthly_limit_reached", "message": "This account has the limited tier. Complete the full verification (identity) in the dashboard to lift the limit.", "kycTier": "limited", "kycUrl": "https://merchant-dashboard.gembapay.com/dashboard/kyc" }`
   until the identity is verified (Dashboard → KYC → Verify my identity) or the next month starts.
   Test keys are not affected.
@@ -421,7 +421,7 @@ API key through `/api/v1/payment-links` (same rules as [Refunds](#refunds-api-v1
 | `merchantNotify` | Email you on every payment. |
 
 The mode is the key's (a `mode`/`isTestMode` in the body is ignored). A live key needs approved KYC
-(`403` otherwise). On the Limited tier, once the month's live volume reaches the 5,000 € cap, a live
+(`403` otherwise). On the Limited tier, once the month's live volume reaches the €5,000 cap, a live
 link is refused with `403` "Monthly limit reached for the limited tier. Complete the full verification
 (identity) to lift it." — test links are not affected.
 
@@ -788,7 +788,7 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 | `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `idempotency_key_required`. |
 | `401` | `No API key provided`, `Invalid API key format`, `Invalid or expired token` (unknown/revoked key, or an API key on a dashboard endpoint), `API key is disabled`, `API key has expired`, `Merchant account is not active`. |
 | `402` | A subscription upgrade whose difference was not paid. |
-| `403` | `kyc_required` — `KYC verification required` (live key before KYC approval); `monthly_limit_reached` — `Monthly limit reached` (live key of a Limited-tier merchant at the 5,000 €/month cap); `Domain not allowed` (domain binding); `missing_scope`. |
+| `403` | `kyc_required` — `KYC verification required` (live key before KYC approval); `monthly_limit_reached` — `Monthly limit reached` (live key of a Limited-tier merchant at the €5,000/month cap); `Domain not allowed` (domain binding); `missing_scope`. |
 | `404` | `Order not found` and other unknown or other-mode objects. |
 | `409` | `Order ID already exists`; `already_refunded`, `not_refundable`; `idempotency_in_progress`; `link_unavailable:<reason>`. |
 | `410` | `PAYMENT_EXPIRED` — the payment request is past `expiresAt` (checkout endpoints). |

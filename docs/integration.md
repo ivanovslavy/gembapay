@@ -49,19 +49,19 @@ minutes:
 
 High-risk accounts are always reviewed by a person, and GembaPay can review or change any decision manually.
 
-**KYC tiers** (monthly processed volume, counted in USD):
+**KYC tiers** (monthly processed volume):
 
 | Tier | Documents and checks | Volume |
 | --- | --- | --- |
-| Limited | company registration document + business description; identity not verified yet (or no online register for the country) | live payments stop once the calendar month's live volume reaches **5,000 €**; verify your identity to lift it |
-| Basic KYC | company registration document + business description; company checked in the register; identity of the representative (ID + live selfie at Stripe) | up to **$60,000 per calendar month** |
+| Limited | company registration document + business description; identity not verified yet (or no online register for the country) | live payments stop once the calendar month's live volume reaches **€5,000**; verify your identity to lift it |
+| Basic KYC | company registration document + business description; company checked in the register; identity of the representative (ID + live selfie at Stripe) | up to **€60,000 per calendar month** |
 | Full KYC (enhanced) | ID (front and back), proof of address, bank statement | no volume threshold |
 
 At the Limited cap a live key answers `403` with `"code": "monthly_limit_reached"` (see the
 [API reference](api-reference.md#authentication-and-modes)); test mode is not affected.
 
-The dashboard shows how close you are to the threshold (green below $40,000, then yellow, orange from
-$47,500 and red from $55,000). From **$60,000/month** Full KYC is required to keep accepting payments:
+The dashboard shows how close you are to the threshold (green below €40,000, then yellow, orange from
+€47,500 and red from €55,000). From **€60,000/month** Full KYC is required to keep accepting payments:
 we request the additional verification and review the account. Upgrade to Full KYC any time before you
 reach the threshold.
 
@@ -613,7 +613,7 @@ prefix) so a later live order does not collide with `409`.
 
 ### Pre-Launch Checklist
 
-- [ ] KYC verification approved (live keys answer `403 kyc_required` before that); on the Limited tier, identity verified to lift the 5,000 €/month cap
+- [ ] KYC verification approved (live keys answer `403 kyc_required` before that); on the Limited tier, identity verified to lift the €5,000/month cap
 - [ ] Stripe and/or PayPal connected and enabled
 - [ ] Live API key generated (with the permissions you need)
 - [ ] Update webhook URL to production

@@ -496,6 +496,7 @@ their **own flat payload** — no `payment` wrapper and **no `orderId`**:
   "amount": 19.99,
   "currency": "EUR",
   "paymentMethod": "card",
+  "reason": "cycle",
   "isTestMode": false,
   "timestamp": "2026-06-29T10:00:05.193Z"
 }
@@ -507,8 +508,8 @@ their **own flat payload** — no `payment` wrapper and **no `orderId`**:
 | `subscription.payment` | A cycle was paid (`amount`, `currency`, `paymentMethod`, **`reason`**) | Extend access by one period, once per `eventId` — **unless `reason` is `plan_change`**, which is the prorated difference of an upgrade: money, but not a period. Treat `reason: 'cycle'` (or absent, on older deliveries: Stripe before 2026-10-29, PayPal before 2026-12-06) as a renewal. |
 | `subscription.payment_failed` | A cycle charge failed and will be retried (Stripe's retries; PayPal after 1, 3 and 5 days) | Warn the customer; keep access during the retry window. |
 | `subscription.canceled` | The subscription ended | Remove access at the end of the paid period. |
-| `subscription.plan_changed` | The subscriber is on another plan from now (`fromPlanToken`, `toPlanToken`, `fromAmount`, `toAmount`, `prorated`, `effectiveAt`) | Change what they may use **at this moment**. A dearer plan arrives here only after the prorated difference was actually paid. |
-| `subscription.plan_change_scheduled` | A cheaper plan is parked for the renewal (`scheduled: true`, `effectiveAt`), or that was called off (`scheduled: false`) | Do **not** change their rights yet — they paid for the period they are in. Wait for `subscription.plan_changed`. |
+| `subscription.plan_changed` | The subscriber is on another plan from now (`fromPlanToken`, `toPlanToken`, `fromAmount`, `toAmount`, `currency`, `interval`, `intervalCount`, `prorated`, `proratedRef` — `null` when nothing was charged, `effectiveAt`) | Change what they may use **at this moment**. A dearer plan arrives here only after the prorated difference was actually paid. |
+| `subscription.plan_change_scheduled` | A cheaper plan is parked for the renewal (`scheduled: true`, `effectiveAt`), or that was called off (`scheduled: false`, `effectiveAt: null`); both carry `fromPlanToken`, `toPlanToken`, `fromAmount`, `toAmount`, `currency`, `interval`, `intervalCount` | Do **not** change their rights yet — they paid for the period they are in. Wait for `subscription.plan_changed`. |
 
 🔴 **`reason` on `subscription.payment`** is `plan_change` for the prorated difference charged when a
 subscriber moves to a dearer plan (both rails), and `cycle` for a renewal. A receiver that cannot tell
@@ -565,9 +566,8 @@ them on, but a robust receiver never fails on an event it does not know.
 - **Send test** (Dashboard → Webhooks): sends a sample of the chosen event to your URL with
   `"test": true`, `"testMode": true` and an order id `TEST-WEBHOOK-…`, signed like a real delivery.
   It is sent even if that event is switched off, is tried once, is not retried and not stored in the
-  delivery log. Samples exist for the `payment.*`, `dispute.*`, `subscription.activated`,
-  `subscription.payment`, `subscription.payment_failed` and `subscription.canceled` events (not yet
-  for the two plan-change events). The sample values are illustrative — e.g. the sample
+  delivery log. Every one of the 12 events has a sample with the same fields as a real delivery; its
+  `eventId` starts with `evt_test_`. The sample values are illustrative — e.g. the sample
   `payment.completed` has `exchangeRate: 1.087`, while real events use units of the currency per
   1 USD (≈ 0.91 for EUR).
 - **Real test payments:** create a payment request with a **test API key** (`gembapay_test_…`) and pay

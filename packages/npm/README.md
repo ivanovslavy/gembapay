@@ -121,7 +121,9 @@ V2 header do they fall back to the legacy `X-GembaPay-Signature` (bare hex over 
 with `express.raw({ type: 'application/json' })` so the SDK sees the exact bytes that were signed
 (a parsed `express.json()` body is re-serialized as a fallback, which is less reliable).
 Subscription cycles arrive as `subscription.payment` (flat payload, no `orderId`), not
-`payment.completed`. Each `payment.completed` also carries `payment.paymentMethod`
+`payment.completed`. Its `reason` is `cycle` (a renewal — extend access by one period) or `plan_change`
+(the prorated difference of an upgrade — money, not a period); it is absent only on older deliveries
+(Stripe before 2026-10-29, PayPal before 2026-12-06), treat those as `cycle`. Each `payment.completed` also carries `payment.paymentMethod`
 (`card`, `apple_pay`, `google_pay`, `link`, or `null` for PayPal).
 
 ```javascript
@@ -165,9 +167,11 @@ each event: [docs/webhooks.md](https://github.com/ivanovslavy/gembapay/blob/main
 ```javascript
 app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
   gembapay.webhookHandler(async (event) => {
-    if (event.test) return;                       // dashboard "Send test"
+    if (event.test) return;                       // dashboard "Send test" (a sample of a real event)
     switch (event.event) {
       case 'payment.completed': return markPaid(event.payment.orderId);
+      case 'subscription.payment':
+        return event.reason === 'plan_change' ? recordUpgradeCharge(event) : extendSubscription(event.subscriptionId);
       case 'payment.refunded':  return recordRefund(event.refund, event.payment.fullyRefunded);
       case 'payment.expired':   return cancelIfUnpaid(event.payment.orderId);
       case 'dispute.created':   return holdOrder(event.dispute.orderId);

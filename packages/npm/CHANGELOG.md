@@ -1,5 +1,18 @@
 # Changelog — `gembapay` (npm)
 
+## 1.6.1 — 2026-12-06
+
+Types and README only — no runtime change.
+
+**Changed**
+- `SubscriptionEvent`: `interval` and `intervalCount` (sent on every `subscription.plan_changed` /
+  `subscription.plan_change_scheduled` variant), `testMode` (dashboard "Send test" samples carry it next to
+  `test: true`), documented `proratedRef` (null when nothing was charged).
+- `reason` on `subscription.payment` (`cycle` | `plan_change`) is sent on Stripe and PayPal; it is absent only on
+  older deliveries (Stripe before 2026-10-29, PayPal before 2026-12-06). README shows how to branch on it.
+- There is no `webhook.test` event: "Send test" sends a sample of a real event marked `"test": true`
+  (the SDK never listed `webhook.test`; nothing to change in code).
+
 ## 1.6.0 — 2026-12-04
 
 **Added**

@@ -214,18 +214,31 @@ declare module 'gembapay' {
     amount?: number;
     currency?: string;
     paymentMethod?: PaymentMethod | null;
-    /** subscription.payment: 'cycle' (renewal) or 'plan_change' (prorated upgrade difference) */
+    /**
+     * subscription.payment: 'cycle' (renewal) or 'plan_change' (prorated upgrade difference - money, not a
+     * period). Sent on Stripe and PayPal; absent only on older deliveries (Stripe before 2026-10-29,
+     * PayPal before 2026-12-06) - treat absent as 'cycle'.
+     */
     reason?: 'cycle' | 'plan_change' | (string & {});
     /** plan-change events */
     fromPlanToken?: string | null;
     toPlanToken?: string | null;
     fromAmount?: number | null;
     toAmount?: number | null;
+    /** plan-change events: billing interval of the plan (every variant) */
+    interval?: 'day' | 'week' | 'month' | 'year' | (string & {});
+    /** plan-change events: number of intervals per cycle (every variant) */
+    intervalCount?: number;
+    /** subscription.plan_changed: prorated difference charged (0 when applied at a period end) */
     prorated?: number | null;
+    /** subscription.plan_changed: provider reference of the prorated charge, null when nothing was charged */
     proratedRef?: string | null;
     scheduled?: boolean;
     effectiveAt?: string | null;
+    /** true only for dashboard "Send test" samples (eventId 'evt_test_…') - never act on them */
     test?: boolean;
+    /** Send-test samples also carry testMode: true; real subscription events use isTestMode */
+    testMode?: boolean;
     timestamp: string;
   }
 

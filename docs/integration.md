@@ -36,7 +36,8 @@ is approved — until then a live key answers `403` with `"code": "kyc_required"
 **Verification is automatic.** Enter the company registration number in **Dashboard → KYC** — the
 company name, address and legal representatives come from the official register (nothing to upload).
 GembaPay checks the company with Gemba Verify (GEMBA IT's verification service): the company in the
-official business register (Bulgaria, France, Norway, Czechia, Poland) and the VAT number in VIES, and
+official business register (Bulgaria, France, Norway, Czechia, Poland, Slovakia, Latvia, Estonia, Cyprus — Latvia and Estonia from the registers'
+daily open-data files, Cyprus monthly; the answer states the date of the data) and the VAT number in VIES, and
 sanctions screening of the company and its representative. Then **one legal representative** verifies
 their identity — an ID document plus a live selfie at Stripe (Stripe Identity, about 2 minutes on a phone):
 
@@ -48,7 +49,8 @@ their identity — an ID document plus a live selfie at Stripe (Stripe Identity,
 **The register decides, not the job title.** Only a person registered as a legal representative
 (e.g. Bulgaria: Управител / Представляващ, an AD's executive director; France: Président / Directeur
 général / Gérant; Norway: Daglig leder / Styrets leder / Innehaver; Czechia: jednatel / člen
-představenstva; Poland: Prezes / członek zarządu) can confirm the company — someone titled CEO who is not
+představenstva; Poland: Prezes / członek zarządu; Slovakia: konateľ / člen predstavenstva; Latvia: valdes
+priekšsēdētājs / valdes loceklis; Estonia: juhatuse liige; Cyprus: director) can confirm the company — someone titled CEO who is not
 registered as a representative cannot. **One representative is enough**, even where the articles require
 joint representation. A decision usually takes minutes:
 

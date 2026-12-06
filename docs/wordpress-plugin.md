@@ -79,7 +79,7 @@ WooCommerce → Settings → Payments → **GembaPay**:
 | Title / Description | Shown to customers at checkout |
 | Test mode | On: new payments use the test key (Stripe test mode / PayPal sandbox). Off: the live key. |
 | Test API key | `gembapay_test_…` from GembaPay dashboard → API Keys (works before KYC) |
-| Live API key | `gembapay_live_…` (works after KYC approval) |
+| Live API key | `gembapay_live_…` (works after KYC approval — automatic, usually minutes; on the Limited tier live payments stop at 5,000 €/month until you verify your identity) |
 | Webhook secret | `whsec_…` from GembaPay dashboard → Settings → Webhook Settings |
 | Webhook URL | Shown on this page — copy it into the GembaPay dashboard |
 | Debug Log | Logs to WooCommerce → Status → Logs (source `gembapay`) |

@@ -30,16 +30,35 @@ This guide walks you through integrating GembaPay into your website or applicati
 1. Visit https://merchant-dashboard.gembapay.com
 2. Create an account with your email address
 
-You can build and test right away with a **test** API key. **Live** keys only work after your KYC
-verification is approved in the dashboard — until then a live key answers
-`403 KYC verification required`.
+You can build and test right away with a **test** API key. **Live** keys only work once your KYC
+is approved — until then a live key answers `403` with `"code": "kyc_required"`.
+
+**Verification is automatic.** Submit your company details in **Dashboard → KYC**. GembaPay checks them
+with Gemba Verify (GEMBA IT's verification service): the company in the official business register
+(Bulgaria, France, Norway, Czechia, Poland) and the VAT number in VIES, sanctions screening of the company
+and its representative, and the representative's identity — an ID document plus a live selfie at Stripe
+(Stripe Identity), started with **Dashboard → KYC → Verify my identity** (works on a phone, about 2 minutes).
+The verified person must be a current manager of the company in the register. A decision usually takes
+minutes:
+
+- all checks, including identity, pass → **approved** (Basic tier);
+- identity not verified yet, or a country without an online register → **approved on the Limited tier**
+  (see below) — verify your identity to lift the limit;
+- sanctions match, or a deleted or insolvent company → **rejected**;
+- missing or failed data → no decision yet: the dashboard shows the reasons, fix them and resubmit.
+
+High-risk accounts are always reviewed by a person, and GembaPay can review or change any decision manually.
 
 **KYC tiers** (monthly processed volume, counted in USD):
 
-| Tier | Documents | Volume |
+| Tier | Requirements | Volume |
 | --- | --- | --- |
-| Basic KYC | company registration document + business description | up to **$60,000 per calendar month** |
+| Limited | company verified, identity not yet verified (or no online register for the country) | live payments stop once the calendar month's live volume reaches **5,000 €**; verify your identity to lift it |
+| Basic KYC | company verified in the register + identity of the representative (ID + live selfie) | up to **$60,000 per calendar month** |
 | Full KYC (enhanced) | ID (front and back), proof of address, bank statement | no volume threshold |
+
+At the Limited cap a live key answers `403` with `"code": "monthly_limit_reached"` (see the
+[API reference](api-reference.md#authentication-and-modes)); test mode is not affected.
 
 The dashboard shows how close you are to the threshold (green below $40,000, then yellow, orange from
 $47,500 and red from $55,000). From **$60,000/month** Full KYC is required to keep accepting payments:
@@ -106,7 +125,7 @@ If you do not have a website or online store, you can accept payments without wr
 4. Choose **single-use** (one-off) or **multi-use** (reusable, e.g. for donations)
 5. *(Optional)* Set an expiry, a maximum number of uses, or a total-amount limit
 6. Choose which customer details to collect — Name, Email, Phone, Note — each **Off / Optional / Required**, or none at all (e.g. for donations)
-7. Pick **Test** or **Live** mode (Live requires approved KYC)
+7. Pick **Test** or **Live** mode (Live requires approved KYC; on the Limited tier no new live links once the monthly cap is reached)
 8. Save — you get a shareable URL and a QR code
 
 The link is hosted at `https://payment.gembapay.com/link/<token>`. Share the URL or print the QR code; the customer opens it, fills in any required details, and pays with any enabled method. Funds settle directly to you, and you can track status and usage in the dashboard.
@@ -594,7 +613,7 @@ prefix) so a later live order does not collide with `409`.
 
 ### Pre-Launch Checklist
 
-- [ ] KYC verification approved (live keys answer `403` before that)
+- [ ] KYC verification approved (live keys answer `403 kyc_required` before that); on the Limited tier, identity verified to lift the 5,000 €/month cap
 - [ ] Stripe and/or PayPal connected and enabled
 - [ ] Live API key generated (with the permissions you need)
 - [ ] Update webhook URL to production

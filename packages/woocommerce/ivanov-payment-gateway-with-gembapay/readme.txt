@@ -4,7 +4,7 @@ Tags: woocommerce, payment gateway, apple pay, google pay, paypal
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.5.0
+Stable tag: 1.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -104,6 +104,14 @@ Yes. Card details never reach your shop: they are entered on the GembaPay / Stri
 
 No. GembaPay shows its own confirmation page and does not redirect back. The order is updated by the webhook within seconds, and WooCommerce emails the customer the order confirmation.
 
+= Can I send affiliate / partner data with a payment? =
+
+Yes. Every payment already carries `source`, `wcOrderId` and `wcOrderNumber` as GembaPay metadata (you see them on the payment in GembaPay, Stripe and PayPal). Add your own with the `gembapay_payment_metadata` filter, for example an affiliate's code and commission:
+
+`add_filter( 'gembapay_payment_metadata', function ( $metadata, $order ) { $metadata['partnerRef'] = 'P-7K2M9Q'; $metadata['partnerFeeAmount'] = '2.50'; return $metadata; }, 10, 2 );`
+
+`partnerRef` and `partnerFeeAmount` feed the monthly partner statements in the GembaPay dashboard. Up to 20 keys (letters, digits, underscore) with text or number values; anything else is dropped.
+
 = How do I rotate the webhook secret? =
 
 Rotate it in the GembaPay dashboard and paste the new secret into the plugin settings. For 24 hours GembaPay signs every webhook with both the new and the old secret, so nothing is lost while you switch.
@@ -112,7 +120,7 @@ Rotate it in the GembaPay dashboard and paste the new secret into the plugin set
 
 This plugin connects to the GembaPay API (https://api.gembapay.com), operated by GEMBA EOOD, to take payments and refunds. It is required for the plugin to work.
 
-* **When a customer places an order with GembaPay**, the plugin sends the order ID, the order total, the currency and a short description ("Order #123") to GembaPay, which returns the checkout page address. The customer is then redirected to the GembaPay checkout page (https://payment.gembapay.com), where they enter their payment details for Stripe or PayPal.
+* **When a customer places an order with GembaPay**, the plugin sends the order ID, the order total, the currency, a short description ("Order #123") and metadata (the WooCommerce order ID and order number, plus anything a site adds with the `gembapay_payment_metadata` filter) to GembaPay, which returns the checkout page address. The customer is then redirected to the GembaPay checkout page (https://payment.gembapay.com), where they enter their payment details for Stripe or PayPal.
 * **When you refund an order from WooCommerce**, the plugin sends the GembaPay order ID, the refund amount and the reason you entered.
 * **GembaPay sends webhooks to your shop** (the Webhook URL shown on the plugin settings page) when a payment is completed, refunded, expired or disputed.
 
@@ -131,6 +139,10 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 4. Order details with transaction info
 
 == Changelog ==
+
+= 1.6.0 =
+* New: every payment carries metadata — source "woocommerce", the WooCommerce order ID and order number — so a payment can be matched to its order in Stripe and PayPal as well. The GembaPay order ID is unchanged.
+* New: filter `gembapay_payment_metadata` to add your own data, e.g. an affiliate's code and commission (`partnerRef`, `partnerFeeAmount`) for the GembaPay partner statements. Invalid entries are dropped, never sent.
 
 = 1.5.0 =
 * New: optional payment time limit (5 to 1440 minutes) in the settings. Empty keeps the 24 hours as before.
@@ -173,6 +185,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.6.0 =
+Payments carry the WooCommerce order ID and number as GembaPay metadata; new filter gembapay_payment_metadata for affiliate data. No settings change.
 
 = 1.5.0 =
 Optional payment time limit; no change unless you set it.

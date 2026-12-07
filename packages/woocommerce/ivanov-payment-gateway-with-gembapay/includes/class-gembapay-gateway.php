@@ -325,6 +325,25 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 		$order->update_meta_data( '_gembapay_mode', $mode );
 		$order->save();
 
+		/**
+		 * Metadata sent with the GembaPay payment request (since 1.6.0): stored with the payment, passed to Stripe
+		 * and PayPal, returned in the webhooks, never shown to the customer. Add e.g. an affiliate's code and
+		 * commission — 'partnerRef' and 'partnerFeeAmount' feed the GembaPay partner statements. Up to 20 keys
+		 * (A-Z a-z 0-9 _), scalar values; anything else is dropped (GembaPay_API::clean_metadata()).
+		 *
+		 * @param array    $metadata Default: source, wcOrderId, wcOrderNumber.
+		 * @param WC_Order $order    The order being paid.
+		 */
+		$metadata = apply_filters(
+			'gembapay_payment_metadata',
+			array(
+				'source'        => 'woocommerce',
+				'wcOrderId'     => (string) $order->get_id(),
+				'wcOrderNumber' => (string) $order->get_order_number(),
+			),
+			$order
+		);
+
 		$response = $api->create_payment(
 			$gembapay_order_id,
 			$order->get_total(),
@@ -334,7 +353,8 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 				__( 'Order #%s', 'ivanov-payment-gateway-with-gembapay' ),
 				$order->get_order_number()
 			),
-			absint( $this->get_option( 'expires_minutes' ) )
+			absint( $this->get_option( 'expires_minutes' ) ),
+			$metadata
 		);
 
 		if ( is_wp_error( $response ) || empty( $response['paymentUrl'] ) ) {

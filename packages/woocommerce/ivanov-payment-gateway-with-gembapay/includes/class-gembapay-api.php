@@ -43,8 +43,8 @@ class GembaPay_API {
 
 	/**
 	 * Create a payment request: POST /api/merchant/payment-request. The backend reads exactly
-	 * orderId, amount, currency, description and expiresInMinutes; it answers 201 with paymentUrl, amountUsd,
-	 * amountOriginal, currencyOriginal, exchangeRate, allowedMethods and expiresAt (24 hours by default).
+	 * orderId, amount, currency, description, expiresInMinutes and metadata; it answers 201 with paymentUrl, amountUsd,
+	 * amountOriginal, currencyOriginal, exchangeRate, allowedMethods, expiresAt (24 hours by default) and metadata.
 	 * Test or live is decided by the key prefix (gembapay_test_ / gembapay_live_).
 	 *
 	 * @param string $order_id    Order ID.
@@ -52,9 +52,10 @@ class GembaPay_API {
 	 * @param string $currency    Currency code.
 	 * @param string $description Description.
 	 * @param int    $expires_in_minutes Minutes the request can be paid (5-1440); 0 = GembaPay default (24 hours).
+	 * @param array  $metadata    Key/value data for the payment (see self::clean_metadata()); empty = none.
 	 * @return array|WP_Error
 	 */
-	public function create_payment( $order_id, $amount, $currency = 'USD', $description = '', $expires_in_minutes = 0 ) {
+	public function create_payment( $order_id, $amount, $currency = 'USD', $description = '', $expires_in_minutes = 0, $metadata = array() ) {
 		$payload = array(
 			'orderId'     => $order_id,
 			'amount'      => floatval( $amount ),
@@ -64,8 +65,51 @@ class GembaPay_API {
 		if ( $expires_in_minutes >= 5 && $expires_in_minutes <= 1440 ) {
 			$payload['expiresInMinutes'] = (int) $expires_in_minutes;
 		}
+		$metadata = self::clean_metadata( $metadata );
+		if ( ! empty( $metadata ) ) {
+			$payload['metadata'] = $metadata;
+		}
 
 		return $this->request( 'POST', '/api/merchant/payment-request', $payload );
+	}
+
+	/**
+	 * Keep only what the GembaPay API accepts as metadata, so a filter can never make the payment fail:
+	 * at most 20 keys of 1-40 characters A-Z a-z 0-9 _, scalar values as strings of at most 500 characters without
+	 * control characters, GembaPay's reserved keys left out, the whole object at most 4 KB.
+	 *
+	 * @param mixed $metadata Metadata from the gembapay_payment_metadata filter.
+	 * @return array
+	 */
+	public static function clean_metadata( $metadata ) {
+		if ( ! is_array( $metadata ) ) {
+			return array();
+		}
+		$reserved = array( 'orderId', 'merchantId', 'merchantEmail', 'feeRate', 'fixedFeeEur', 'feeInEur', 'feeInPaymentCurrency', 'paymentCurrency', 'paymentAmount', 'gembapayRefundId', 'constructor', 'prototype' );
+		$clean    = array();
+		foreach ( $metadata as $key => $value ) {
+			$key = (string) $key;
+			if ( count( $clean ) >= 20 || ! preg_match( '/^[A-Za-z0-9_]{1,40}$/', $key ) || in_array( $key, $reserved, true ) ) {
+				continue;
+			}
+			if ( is_bool( $value ) ) {
+				$value = $value ? 'true' : 'false';
+			} elseif ( is_int( $value ) || ( is_float( $value ) && is_finite( $value ) ) || is_string( $value ) ) {
+				$value = (string) $value;
+			} else {
+				continue;
+			}
+			$length = preg_match_all( '/./su', $value );
+			if ( false === $length || $length > 500 || preg_match( '/[\x00-\x1F\x7F]/', $value ) ) {
+				continue;
+			}
+			$clean[ $key ] = $value;
+			if ( strlen( (string) wp_json_encode( $clean ) ) > 4096 ) {
+				unset( $clean[ $key ] );
+				break;
+			}
+		}
+		return $clean;
 	}
 
 	/**

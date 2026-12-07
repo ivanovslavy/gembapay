@@ -56,7 +56,7 @@ their identity — an ID document plus a live selfie at Stripe (Stripe Identity,
   was sent, until when it is valid, whether it was opened and the attempts.
 
 **Companies from other countries (register extract).** Where Gemba Verify cannot read the country's
-register (every country not listed above, e.g. Germany, Spain, the Netherlands, Austria, Italy, the UK),
+register (every country not listed above, e.g. Germany, Spain, the Netherlands, Austria, Italy),
 the KYC page shows a **"Company documents"** card after you submit: tap **"Upload the extract"** and
 upload a current official extract from the business register — not older than 3 months, showing the
 company's number, name, status and legal representatives (e.g. Germany: "Aktueller Ausdruck (AD)" from

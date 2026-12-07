@@ -139,9 +139,11 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
     if (event.event === 'payment.completed') {
       console.log(`✓ Order ${event.payment.orderId} paid`);
       console.log(`  ${event.payment.amountOriginal} ${event.payment.currencyOriginal} via ${event.payment.paymentProvider}`);
-      // ship only what was paid: compare with YOUR stored order first
+      // ship only what was paid: compare with YOUR stored order first — amount, currency and mode
+      // (event.testMode true = a test payment, never for a live order)
       const order = await getOrder(event.payment.orderId);
-      if (!order || Number(event.payment.amountOriginal) !== Number(order.amount)
+      if (!order || event.testMode !== order.isTest
+          || Number(event.payment.amountOriginal) !== Number(order.amount)
           || event.payment.currencyOriginal !== order.currency) return;
       await fulfillOrder(event.payment.orderId);
     }
@@ -177,7 +179,7 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
   gembapay.webhookHandler(async (event) => {
     if (event.test) return;                       // dashboard "Send test" (a sample of a real event)
     switch (event.event) {
-      case 'payment.completed': return markPaid(event.payment.orderId);
+      case 'payment.completed': return markPaidIfMatches(event);   // check amount, currency and testMode as above
       case 'subscription.payment':
         return event.reason === 'plan_change' ? recordUpgradeCharge(event) : extendSubscription(event.subscriptionId);
       case 'payment.refunded':  return recordRefund(event.refund, event.payment.fullyRefunded);
@@ -259,6 +261,12 @@ Every failed call rejects with a `GembaPayError`: `statusCode`, `code` (e.g. `NO
 `missing_scope`, `rate_limited`, `idempotency_key_reused`), `message` (the API's `error` text) and
 `body` (the full error body).
 
+Common cases: `401` invalid, disabled or expired key · `403 kyc_required` (live key before KYC is approved) ·
+`403 monthly_limit_reached` / `403 daily_limit_reached` (Limited mode; `err.body.limits` holds the limits and
+what is used) · `403 merchant_suspended` (the account is suspended — every key, test and live, is refused) ·
+`400 NO_PAYMENT_METHOD` · `409 Order ID already exists` · `403 missing_scope` (v1 write without the permission).
+Full list: [API reference → Errors](https://github.com/ivanovslavy/gembapay/blob/main/docs/api-reference.md#errors).
+
 ```javascript
 try {
   await gembapay.createPayment({ orderId: 'ORDER-1', amount: 10, currency: 'EUR' });
@@ -300,12 +308,15 @@ const gembapay = new GembaPay({
   webhookSecret: process.env.GEMBAPAY_WEBHOOK_SECRET
 });
 
-// Create payment endpoint
+// Create payment endpoint — the price comes from YOUR server, never from the browser:
+// the client sends only what it wants to buy; amount and currency are looked up here.
 app.post('/api/checkout', express.json(), async (req, res) => {
-  const { orderId, amount, currency } = req.body;
-  
+  const product = await getProduct(req.body.productId);          // your catalogue / database
+  if (!product) return res.status(404).json({ error: 'Unknown product' });
+
   try {
-    const payment = await gembapay.createPayment({ orderId, amount, currency });
+    const order = await createOrder({ productId: product.id, amount: product.price, currency: product.currency, isTest: gembapay.isTestMode });
+    const payment = await gembapay.createPayment({ orderId: order.id, amount: order.amount, currency: order.currency });
     res.json({ paymentUrl: payment.paymentUrl });
   } catch (err) {
     res.status(err.statusCode || 500).json({ error: err.message });
@@ -317,7 +328,8 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
   gembapay.webhookHandler(async (event) => {
     if (event.event === 'payment.completed') {
       const order = await getOrder(event.payment.orderId);           // your stored order
-      if (order && Number(event.payment.amountOriginal) === Number(order.amount)
+      if (order && event.testMode === order.isTest                   // a test payment never pays a live order
+          && Number(event.payment.amountOriginal) === Number(order.amount)
           && event.payment.currencyOriginal === order.currency) {
         await fulfillOrder(event.payment.orderId);                   // only what was paid
       }

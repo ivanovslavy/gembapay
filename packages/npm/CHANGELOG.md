@@ -1,5 +1,17 @@
 # Changelog — `gembapay` (npm)
 
+## 1.7.1 — 2026-12-07
+
+README and a type comment only — no runtime change.
+
+**Changed**
+- README: the Express example looks the price up on the server by `productId` — amount and currency are never taken
+  from the request body.
+- README: the webhook examples also check `testMode` (a test payment never pays a live order) next to the amount and
+  currency before fulfilling.
+- README / `GembaPayError.code`: `403 merchant_suspended` (a suspended account — every key is refused) and the
+  common error codes listed in the Errors section.
+
 ## 1.7.0 — 2026-12-07
 
 **Changed (security)**

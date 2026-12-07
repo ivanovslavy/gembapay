@@ -119,7 +119,10 @@ renewals are checked too (since 2026-12-07; GembaPay looks every 5 minutes and a
   `pausedByLimit: true` with `pausedByLimitUntil`.
 
 **Suspended account.** When GembaPay suspends a merchant account, **all** payments stop — subscriptions
-included (since 2026-12-07, in every mode). The live subscriptions are paused exactly as at a reached limit
+included (since 2026-12-07, in every mode). Every API key of the account (test and live) answers
+`403 { "error": "Account suspended", "code": "merchant_suspended" }`; the hosted checkout of an open live
+payment answers `403 merchant_unavailable` / `payment_unavailable`, and live payment links and plans
+`409 link_unavailable:merchant_unavailable` / `merchant_unavailable`. The live subscriptions are paused exactly as at a reached limit
 (card: paused at Stripe, the renewal invoice is voided; PayPal billed by GembaPay: the cycle is not charged;
 older PayPal-billed subscriptions: suspended at PayPal), with no end date (`pausedByLimitUntil: null`), and
 the same rules apply: no `subscription.payment`, no other event, the status stays `active`. When the

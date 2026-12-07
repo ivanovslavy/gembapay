@@ -384,7 +384,7 @@ declare module 'gembapay' {
 
   export class GembaPayError extends Error {
     statusCode: number | null;
-    /** API code (e.g. 'NO_PAYMENT_METHOD', 'kyc_required', 'monthly_limit_reached', 'daily_limit_reached', 'missing_scope', 'rate_limited') or an SDK code */
+    /** API code (e.g. 'NO_PAYMENT_METHOD', 'kyc_required', 'monthly_limit_reached', 'daily_limit_reached', 'merchant_suspended', 'missing_scope', 'rate_limited') or an SDK code */
     code: string | null;
     /** Parsed error body (or raw text) from the API, if any */
     body: any;

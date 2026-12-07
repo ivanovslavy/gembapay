@@ -89,7 +89,10 @@ Live: gembapay_live_<48 hex characters>
   A changed website address applies at once (the new website is then reviewed by GembaPay; KYC is not
   repeated).
 - A revoked, disabled or expired key answers `401` (`Invalid or expired token`,
-  `API key is disabled`, `API key has expired`); a suspended merchant `401 Merchant account is not active`.
+  `API key is disabled`, `API key has expired`); an account that is not active `401 Merchant account is not active`.
+- A **suspended** merchant account answers every key (test and live) with
+  `403 { "error": "Account suspended", "code": "merchant_suspended", "message": "…" }` — see
+  [Suspended account](integration.md) for what happens to checkouts, links and subscriptions.
 
 **Permissions (scopes).** Reading never needs one. These writes need a permission on the key
 (Dashboard → API Keys → Permissions); without it the answer is `403 { "code": "missing_scope" }`:

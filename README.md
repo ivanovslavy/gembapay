@@ -61,6 +61,10 @@ account**. Gemba EOOD never holds, controls, or has access to merchant or custom
 - Two-factor authentication for dashboard login (authenticator app or email code)
 - Payment Links and QR codes — shareable, no-code payment pages (single-use or multi-use/donations)
 - Subscriptions — recurring billing plans with hosted subscribe links and embeddable buttons
+- Payment metadata — your own key/value data on every payment request (e.g. a partner code and its
+  commission), passed to Stripe and PayPal and returned in the API and in webhooks
+- Partner statements — payments grouped by partner per month, with the partner commission (card and
+  PayPal), downloadable as CSV and PDF from the dashboard or the API
 
 **Security**
 
@@ -199,6 +203,7 @@ Details: [integration guide](docs/integration.md).
 | [`docs/api-reference.md`](docs/api-reference.md) | REST API reference                  |
 | [`docs/integration.md`](docs/integration.md) | Integration guide                       |
 | [`docs/webhooks.md`](docs/webhooks.md)      | Webhook events and signature verification |
+| [`docs/partner-statements.md`](docs/partner-statements.md) | Partner statements (metadata.partnerRef, commission, CSV/PDF) |
 | [`docs/wordpress-plugin.md`](docs/wordpress-plugin.md) | WooCommerce plugin guide      |
 
 Developer resources (SDKs, plugin): https://gembapay.com/developers. The API
@@ -215,7 +220,8 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 ```
 
 When `currency` is omitted it defaults to `EUR`. The request can be paid for 24 hours. To reserve something for a shorter time add `expiresInMinutes`
-(5 … 1440), e.g. `"expiresInMinutes":30`.
+(5 … 1440), e.g. `"expiresInMinutes":30`. To attach your own data (a partner code, its commission…) add a
+`metadata` object of up to 20 string/number/boolean values — see [Metadata](docs/api-reference.md#metadata).
 
 Send the customer to `paymentUrl` (redirect or new tab — the checkout cannot be framed), then mark the
 order paid when the signed `payment.completed` webhook arrives. Test keys (`gembapay_test_…`) work

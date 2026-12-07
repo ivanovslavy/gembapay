@@ -361,8 +361,11 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 ```
 
 `exchangeRate` is units of the order currency per 1 USD (`amountUsd = amountOriginal / exchangeRate`).
-`allowedMethods` lists what the checkout will offer. Only `orderId`, `amount`, `currency`, `description`
-and `expiresInMinutes` are read. Without `currency` the request is in **EUR** (since 2026-12-07; before that the
+`allowedMethods` lists what the checkout will offer. Only `orderId`, `amount`, `currency`, `description`,
+`expiresInMinutes` and `metadata` are read. `metadata` (optional) is your own key/value data — e.g. a partner
+code and its commission — stored with the order, passed to Stripe and PayPal, returned in the API and in
+webhooks (`payment.metadata`) and used for the [partner statements](partner-statements.md); rules in the
+[API reference](api-reference.md#metadata). Without `currency` the request is in **EUR** (since 2026-12-07; before that the
 default was USD — if your integration relied on it, send `"currency": "USD"` explicitly).
 
 **Expiry.** The request can be paid for 24 hours. Send `expiresInMinutes` (whole number, 5 … 1440) to

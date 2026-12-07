@@ -29,12 +29,13 @@ from the database (`amountUsd`, `amountOriginal` in order records) are **decimal
 5. [Refunds (API v1)](#refunds-api-v1)
 6. [Payment links](#payment-links)
 7. [Subscriptions](#subscriptions)
-8. [Statistics](#statistics)
-9. [Currencies and conversion](#currencies-and-conversion)
-10. [Dashboard-only endpoints](#dashboard-only-endpoints)
-11. [Webhooks](#webhooks)
-12. [Errors](#errors)
-13. [Rate limits](#rate-limits)
+8. [Partner statements](#partner-statements)
+9. [Statistics](#statistics)
+10. [Currencies and conversion](#currencies-and-conversion)
+11. [Dashboard-only endpoints](#dashboard-only-endpoints)
+12. [Webhooks](#webhooks)
+13. [Errors](#errors)
+14. [Rate limits](#rate-limits)
 
 ---
 
@@ -147,9 +148,9 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 | `currency` | string | no | ISO 4217 code, default **`EUR`** (since 2026-12-07; before that `USD` — an integration that relied on the old default must now send `"currency": "USD"`). 70 currencies; list: [`GET /api/customer/currencies`](#currencies-and-conversion). |
 | `description` | string | no | Shown on the checkout. Default `Payment for <orderId>`. |
 | `expiresInMinutes` | integer | no | How long the request can be paid, **5 … 1440** minutes. Default `1440` (24 hours). |
+| `metadata` | object | no | Your own key/value data (e.g. a partner/affiliate reference) — stored with the order, sent to Stripe and PayPal, returned by the API and in webhooks, never shown to the customer. See [Metadata](#metadata). |
 
-No other fields are read: there is **no** `customerEmail`, `metadata` or `returnUrl`/`successUrl`/
-`cancelUrl` parameter.
+No other fields are read: there is **no** `customerEmail` or `returnUrl`/`successUrl`/`cancelUrl` parameter.
 By default a payment request **expires 24 hours** after creation — see [Expiry](#expiry).
 
 **Whole-unit currencies.** JPY, KRW, VND, CLP, PYG, ISK and UGX take whole amounts only (`1000`,
@@ -170,12 +171,14 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
   "currencyOriginal": "EUR",
   "exchangeRate": 0.914,
   "allowedMethods": ["stripe", "paypal"],
-  "expiresAt": "2026-12-01T06:58:53.500Z"
+  "expiresAt": "2026-12-01T06:58:53.500Z",
+  "metadata": null
 }
 ```
 
 | Field | Description |
 |-------|-------------|
+| `metadata` | The metadata as stored (every value a string), or `null` when none was sent. |
 | `paymentUrl` | Send the customer here **as-is**. The last path segment is an unguessable access token (not your orderId). |
 | `amountUsd` | The amount in USD, decimal string. For reporting; the customer pays `amountOriginal` in `currencyOriginal`. |
 | `exchangeRate` | **Units of `currencyOriginal` per 1 USD** — `amountUsd = amountOriginal / exchangeRate` (EUR ≈ 0.91, JPY ≈ 150). `1` for USD. |
@@ -184,7 +187,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 
 **Errors:** `400` `orderId and amount are required` · `Invalid amount - must be a positive number` ·
 `amount exceeds the maximum allowed (1,000,000)` · whole-unit currency message · `Currency conversion failed`
-(with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY`; `409 Order ID already exists`;
+(with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA`; `409 Order ID already exists`;
 `401`/`403` see [Authentication](#authentication-and-modes).
 
 ### Expiry
@@ -210,6 +213,48 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 - `expiresInMinutes` outside 5 … 1440, or not a whole number, answers `400` with `"code": "INVALID_EXPIRY"`.
 - `payment.expired` is sent about 35–40 minutes after `expiresAt`; to release stock exactly on time use
   `expiresAt` from the response.
+
+### Metadata
+
+An optional `metadata` object on `POST /api/merchant/payment-request` attaches your own data to the order
+— typically **who brought the sale** (a partner / affiliate code and its commission). Integrations that do
+not send it work exactly as before.
+
+```bash
+curl -X POST https://api.gembapay.com/api/merchant/payment-request \
+  -H "Authorization: Bearer $GEMBAPAY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"orderId":"TICKET-1002","amount":50.00,"currency":"EUR","description":"2 tickets",
+       "metadata":{"source":"gembaticket","partnerRef":"P-7K2M9Q","partnerFeePercent":"5.00",
+                   "partnerFeeAmount":"2.50","eventId":"evt-123","ticketCount":2}}'
+```
+
+**Rules** (anything else → `400` with `code: "INVALID_METADATA"` and a message naming the problem; nothing is created):
+
+- a JSON **object**, at most **20 keys**; keys `A–Z a–z 0–9 _`, 1–40 characters;
+- values: string (≤ 500 characters, no control characters / line breaks), finite number or boolean — all
+  **stored as strings** (`2` → `"2"`, `true` → `"true"`); no nested objects, arrays or `null`;
+- the whole object ≤ **4 KB** (UTF-8 JSON);
+- reserved (GembaPay's own Stripe keys): `orderId`, `merchantId`, `merchantEmail`, `feeRate`, `fixedFeeEur`,
+  `feeInEur`, `feeInPaymentCurrency`, `paymentCurrency`, `paymentAmount`, `gembapayRefundId`;
+- `{}` or `null` = no metadata.
+
+**Where it goes**
+
+| Place | What you see |
+|-------|--------------|
+| GembaPay | Stored with the payment request. Returned by [`GET /api/merchant/payment/:orderId`](#order-detail) and on every payment and dispute **webhook** as `payment.metadata` ([webhooks.md](webhooks.md#payment-metadata)). Shown in the dashboard on the transaction and as a column of the transactions CSV. **Never** returned by the public checkout endpoints. |
+| Stripe (card, Apple Pay, Google Pay, Link) | In the **metadata** of the Checkout Session and the PaymentIntent in your Stripe account. GembaPay's own keys (`orderId`, …) are kept next to yours. |
+| PayPal | In the order's **`custom_id`** (max. 127 characters): `<orderId>\|partnerRef=<value>` when you send `partnerRef`, otherwise `<orderId>\|key=value;key=value` with as many whole pairs as fit. Only values made of `A–Z a–z 0–9 . _ : -` are carried; when nothing fits, `custom_id` is just the `orderId` (as before). |
+| Crypto (where enabled for your account) | Stays in GembaPay only — nothing is written on-chain. |
+
+**Partner commission.** Two keys have a meaning in GembaPay's [partner statements](partner-statements.md):
+`partnerRef` (the partner's code) and `partnerFeeAmount` (the partner's commission for this order, a decimal
+string in the order currency, e.g. `"2.50"`). `partnerFeePercent`, `eventId`, `ticketCount` and `source` are
+shown on the statement lines. Everything else is free for your own use.
+
+GembaTicket, for example, sends `source=gembaticket`, `partnerRef`, `partnerFeePercent`, `partnerFeeAmount`
+(the commission of the whole order), `eventId` and `ticketCount`.
 
 ---
 
@@ -285,7 +330,9 @@ query string of `paymentUrl`.
   (Stripe PaymentIntent `pi_…`, or the PayPal capture id); `blockNumber` is `"0"` for card and PayPal.
 - `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, or `null` (PayPal, or a payment
   recorded before 2026-10-21).
-- `customerEmail` and `metadata` are filled only for payment-link checkouts (the API does not take them).
+- `metadata`: the [metadata](#metadata) you sent with the request (string values). For a payment-link
+  checkout (no metadata of yours) it holds the link's checkout data (`customerName`, `phone`, `note`).
+- `customerEmail` is filled only for payment-link checkouts (the API does not take it).
 - `network`, `paymentMode` and `merchantAddress` are fields of the platform's crypto rail. For card
   and PayPal orders `network` is **not** the provider (it reads `ethereum` for live and `sepolia` for
   test requests) — use `payment.txHash` / the webhook's `paymentProvider` instead.
@@ -710,6 +757,16 @@ These need the dashboard login; an API key answers `401`.
 
 ---
 
+## Partner statements
+
+`GET /api/merchant/partner-statements?month=YYYY-MM[&partnerRef=P-7K2M9Q][&format=json|csv|pdf][&lang=en|bg|es]`
+— API key. Your payments of one calendar month (UTC) grouped by `metadata.partnerRef`, with the partner
+commission. The **key decides the mode**: a test key sees test payments only, a live key live payments only.
+`format=json` (default) answers `{ success, statement }`; `csv` and `pdf` answer the file. The same statement
+is in the merchant dashboard (**Partner statements**). Rules and the JSON shape: [partner-statements.md](partner-statements.md).
+
+---
+
 ## Statistics
 
 `GET /api/merchant/stats` — API key. No parameters; the last 30 days, all modes, USD.
@@ -769,6 +826,7 @@ Set up in the merchant dashboard; they take the dashboard login, not an API key:
 | Webhook delivery log | `GET /api/merchant/webhooks`, `GET /api/merchant/webhooks/:id` |
 | API keys | `POST /api/merchant/apikeys` (`{ name, environment: "test" \| "live", permissions: [] }`), `GET /api/merchant/apikeys`, `PATCH /api/merchant/apikeys/:keyId/permissions`, `DELETE /api/merchant/apikeys/:keyId` |
 | Transactions, invoices | `GET /api/merchant/transactions`, `GET /api/merchant/invoices` |
+| Partner statements | `GET /api/merchant/dashboard/partner-statements?month=YYYY-MM&mode=live\|test`, `GET /api/merchant/dashboard/partner-statements/export?…&format=csv\|pdf&lang=en\|bg\|es` — see [partner-statements.md](partner-statements.md) |
 | Payment methods | `PUT /api/merchant/payment-methods` |
 | Stripe Connect / PayPal onboarding | `/api/stripe/connect/*`, `/api/paypal/onboard`, `/api/paypal/merchant-status` |
 | Payment links (dashboard) | `/api/payment-links` (the API-key version is [`/api/v1/payment-links`](#payment-links)) |
@@ -820,7 +878,7 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 | Status | Typical cause |
 |--------|---------------|
 | `200` / `201` | OK / created (payment requests, refunds, links, plans, subscribe). |
-| `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `idempotency_key_required`. |
+| `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `INVALID_METADATA`; `idempotency_key_required`. |
 | `401` | `No API key provided`, `Invalid API key format`, `Invalid or expired token` (unknown/revoked key, or an API key on a dashboard endpoint), `API key is disabled`, `API key has expired`, `Merchant account is not active`. |
 | `402` | A subscription upgrade whose difference was not paid. |
 | `403` | `kyc_required` — `KYC verification required` (live key before KYC approval); `monthly_limit_reached` — `Monthly limit reached` / `daily_limit_reached` — `Daily limit reached` (Limited mode: a live payment would exceed €3,000 in the calendar month or €100 in the calendar day, or a limit is already reached); `link_unavailable:limit` (public checkout of a Limited merchant's live link); `merchant_suspended` — `Account suspended` (every key of a suspended account); `merchant_unavailable` / `payment_unavailable` (the hosted checkout of a live payment when the account is suspended, not active or no longer KYC-approved, or the payment would exceed a Limited-mode limit — re-checked when the customer starts paying; live payment links and plans answer `409 link_unavailable:merchant_unavailable` / `merchant_unavailable`); `Domain not allowed` (domain binding); `missing_scope`. |
@@ -858,6 +916,7 @@ RateLimit-Reset: 42
 
 - [Integration Guide](integration.md)
 - [Webhooks](webhooks.md)
+- [Partner statements](partner-statements.md)
 - [npm SDK](../packages/npm/README.md)
 - [WordPress / WooCommerce plugin](wordpress-plugin.md)
 - [gembapay.com/developers](https://gembapay.com/developers)

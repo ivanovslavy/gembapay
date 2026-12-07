@@ -22,7 +22,7 @@ Every webhook is **signed**. Verify the signature before you trust the content �
 2. [Choosing events](#choosing-events)
 3. [Delivery, headers and retries](#delivery-headers-and-retries)
 4. [Verifying the signature](#verifying-the-signature)
-5. [Common envelope](#common-envelope)
+5. [Common envelope](#common-envelope) · [Payment metadata](#payment-metadata)
 6. [Events](#events)
    - [payment.completed](#paymentcompleted)
    - [payment.refunded](#paymentrefunded)
@@ -252,6 +252,18 @@ Every event has these top-level fields:
 
 Stripe may add values over time — treat an unknown value like `card`.
 
+### Payment metadata
+
+**`payment.metadata`** — on `payment.completed`, `payment.refunded`, `payment.failed`, `payment.expired`,
+`dispute.created` and `dispute.closed`: the [`metadata`](api-reference.md#metadata) object you sent with
+the payment request (every value a string), or `null` when you sent none. Subscription events do not
+carry it.
+
+```json
+"metadata": { "source": "gembaticket", "partnerRef": "P-7K2M9Q", "partnerFeePercent": "5.00",
+              "partnerFeeAmount": "2.50", "eventId": "evt-123", "ticketCount": "2" }
+```
+
 ---
 
 ## Events
@@ -281,6 +293,7 @@ Always on.
     "paymentProvider": "stripe",
     "paymentMethod": "google_pay",
     "customerAddress": "stripe-customer",
+    "metadata": { "partnerRef": "P-7K2M9Q", "partnerFeeAmount": "2.50" },
     "timestamp": "2026-10-21T07:45:06.425Z"
   }
 }
@@ -296,9 +309,10 @@ Always on.
 | `payment.network`, `paymentProvider` | `stripe` or `paypal`. |
 | `payment.paymentMethod` | See the table above. |
 | `payment.customerAddress` | The payer's email when the provider reports it, otherwise `stripe-customer` / `paypal-customer`. |
+| `payment.metadata` | The metadata of the payment request, or `null` — see [Payment metadata](#payment-metadata). |
 
-PayPal payments also carry `payment.tokenAmount` (= `amount`). There is no `customerEmail` or
-`metadata` in this event; fetch `GET /api/merchant/payment/:orderId` if you need the stored order.
+PayPal payments also carry `payment.tokenAmount` (= `amount`). There is no `customerEmail` in this
+event; fetch `GET /api/merchant/payment/:orderId` if you need the stored order.
 
 **Handle:** mark the order paid and fulfil it — once per `orderId`. Check `amountOriginal` +
 `currencyOriginal` and `testMode` against the order before you ship (a test payment never pays a live order).

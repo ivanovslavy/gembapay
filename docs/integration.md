@@ -118,6 +118,19 @@ renewals are checked too (since 2026-12-07; GembaPay looks every 5 minutes and a
   The subscription keeps its status (`active`); in the dashboard's subscriber list it is marked
   `pausedByLimit: true` with `pausedByLimitUntil`.
 
+**Suspended account.** When GembaPay suspends a merchant account, **all** payments stop — subscriptions
+included (since 2026-12-07, in every mode). The live subscriptions are paused exactly as at a reached limit
+(card: paused at Stripe, the renewal invoice is voided; PayPal billed by GembaPay: the cycle is not charged;
+older PayPal-billed subscriptions: suspended at PayPal), with no end date (`pausedByLimitUntil: null`), and
+the same rules apply: no `subscription.payment`, no other event, the status stays `active`. When the
+suspension is lifted they resume automatically (a Limited account's subscriptions are checked against the
+limits again). Test-mode subscriptions are not affected.
+
+**Changing your website after approval.** If you change the website address of an approved account, the
+**new website** is reviewed by GembaPay (its content — e.g. no prohibited goods) — your company
+verification is not repeated and the account keeps working. The API's domain binding follows the new
+address at once.
+
 **Ongoing checks.** Gemba Verify re-checks the official business register every month, and the
 sanctions lists. If the person who confirmed the company is no longer registered as its legal
 representative, or the company is no longer active, the confirmation is withdrawn in every GEMBA product
@@ -215,7 +228,7 @@ Charge your customers automatically on a recurring schedule — for memberships,
 Each cycle is charged automatically, without the customer approving each charge:
 
 - **Card (Stripe)** — Stripe's own subscription engine (**Stripe Billing**) stores the mandate, charges each cycle and retries failed payments.
-- **PayPal** — **GembaPay's billing engine** charges the customer's PayPal, which the customer saved **with you (on your PayPal account)** when subscribing. A trial saves the PayPal without charging; the first charge is at the end of the trial. A failed cycle is retried after **1, 3 and 5 days**; after that the subscription is canceled and the saved PayPal removed. Every cycle is locked before it is charged, so it is never charged twice.
+- **PayPal** — **GembaPay's billing engine** charges the customer's PayPal, which the customer saved **with you (on your PayPal account)** when subscribing. A trial saves the PayPal without charging; the first charge is at the end of the trial. As on card, the free trial is granted **once per e-mail address per plan** (since 2026-12-07 for PayPal too): an e-mail that has already subscribed to the plan, with either method, pays the first cycle at once. A failed cycle is retried after **1, 3 and 5 days**; after that the subscription is canceled and the saved PayPal removed. Every cycle is locked before it is charged, so it is never charged twice.
 
 The platform fee is taken at source on every cycle — Stripe's application fee, PayPal's platform fee — exactly as on a one-time payment. PayPal is offered on a plan only once you have connected PayPal with the permission to save payment methods (the dashboard asks you to reconnect otherwise).
 

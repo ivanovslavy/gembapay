@@ -86,6 +86,8 @@ Live: gembapay_live_<48 hex characters>
   approved, a request that carries an `Origin` or `Referer` header whose host is not exactly that
   website's host (`www.shop.com` ≠ `shop.com`; `localhost` and `127.0.0.1` are allowed) answers
   `403 Domain not allowed`. Server-to-server calls send no `Origin`/`Referer` and are not affected.
+  A changed website address applies at once (the new website is then reviewed by GembaPay; KYC is not
+  repeated).
 - A revoked, disabled or expired key answers `401` (`Invalid or expired token`,
   `API key is disabled`, `API key has expired`); a suspended merchant `401 Merchant account is not active`.
 
@@ -552,7 +554,7 @@ endpoints have no `Idempotency-Key` requirement except `change-plan`.
 | `intervalCount` | no | Intervals per cycle, default 1. |
 | `description` | no | Shown on the subscribe page. |
 | `allowedMethods` | no | Any of `stripe`, `paypal`; default `["stripe"]`. PayPal is offered only when your PayPal connection allows saving payment methods. |
-| `trialDays` | no | Free trial in days. For card subscriptions an email that already subscribed to this plan gets no second trial. |
+| `trialDays` | no | Free trial in days, granted once per email per plan: an email that already subscribed to this plan (card or PayPal) gets no second trial — its first period is charged at once. |
 | `externalRef` | no | Your own plan id. Creating again with the same `externalRef` returns the existing plan (idempotent sync); used by a plan of the other mode → `409`. |
 | `isTestMode` | no | Dashboard only; with an API key the key decides. |
 

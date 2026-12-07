@@ -102,7 +102,7 @@ Creating a payment request, reading orders, and the other subscription calls nee
 
 ### Dashboard JWT
 
-Issued by the dashboard login, valid for 30 days. Integrations should not need it; it is listed here
+Issued by the dashboard login, valid for 30 days (a password reset signs out every earlier session). Integrations should not need it; it is listed here
 only so you can tell which endpoints are dashboard-only.
 
 **Accounts and sign-in (dashboard; since 7 Dec 2026).**
@@ -115,7 +115,10 @@ only so you can tell which endpoints are dashboard-only.
 | Sign-up with a wallet | `POST /api/auth/web3/register` | `410 {"code":"wallet_signup_closed"}` — a wallet never creates an account. |
 | Confirm the e-mail (older accounts) | `POST /api/auth/email/confirm/send`, `POST /api/auth/email/confirm/verify` `{ code }` | JWT. Code valid 10 minutes, a new one at most once a minute; 5 wrong entries void the code, 10 lock the step for 24 h. `GET /api/auth/me` returns `emailConfirmed` and `emailConfirmedAt`. |
 | Sign-in | `POST /api/auth/login` | With two-factor on: a challenge, then `POST /api/auth/login/2fa` (at most 5 wrong codes per challenge). A correct code e-mailed to the account's current address also confirms that address. |
-| Wallet sign-in | `POST /api/auth/web3/nonce`, `POST /api/auth/web3/login` | Part of the cryptocurrency features (answers `410` while they are not offered). Works **only** for a wallet the merchant added in **Profile** (signed message) to an account whose e-mail is confirmed; any other wallet → `403 {"code":"wallet_not_attached"}`. Two-factor applies. |
+| Wallet sign-in | `POST /api/auth/web3/nonce` `{ walletAddress }`, then `POST /api/auth/web3/login` `{ walletAddress, signature, nonce }` | Open to every merchant (not tied to the cryptocurrency features). Works **only** for a wallet the merchant added in **Profile** to an account whose e-mail is confirmed; any other wallet → `403 {"code":"wallet_not_attached"}`. The nonce is single-use and valid 5 minutes. Two-factor applies. |
+| Add / remove a wallet | `POST /api/auth/link-wallet` `{ walletAddress, signature, nonce }`, `POST /api/auth/unlink-wallet` | JWT. Sign the message from `/api/auth/web3/nonce` with the wallet. Adding needs a confirmed e-mail (`409 {"code":"email_not_confirmed"}` otherwise); a wallet already used by another account is refused. A wallet that is the account's only way in (no password) cannot be removed until a password is set (`400 {"code":"wallet_only_login"}`). |
+| Forgot password, step 1 | `POST /api/auth/password/forgot` `{ email, turnstileToken }` | Always the same answer, whether or not the address has an account; only an existing account gets the 6-digit code (valid 10 minutes, a new one at most once a minute). |
+| Forgot password, step 2 | `POST /api/auth/password/reset` `{ email, code, newPassword, twoFactorCode? }` | New password: at least 8 characters. A wrong, expired or unknown code answers the same `400 {"code":"invalid_code"}`; 5 wrong entries void the code, 10 lock the reset for 24 h. With an **authenticator app** as two-factor, a correct e-mail code first answers `409 {"code":"second_factor_required"}` — send it again with `twoFactorCode` (app or backup code). On success every existing dashboard session is signed out, the account e-mail counts as **confirmed**, and a "your password was changed" e-mail is sent. Sign in again afterwards. |
 
 ---
 

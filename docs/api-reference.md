@@ -105,6 +105,18 @@ Creating a payment request, reading orders, and the other subscription calls nee
 Issued by the dashboard login, valid for 30 days. Integrations should not need it; it is listed here
 only so you can tell which endpoints are dashboard-only.
 
+**Accounts and sign-in (dashboard; since 7 Dec 2026).**
+
+| Step | Endpoint | Notes |
+|------|----------|-------|
+| Sign-up, step 1 | `POST /api/auth/register/send-code` `{ email, password, companyName, turnstileToken }` | E-mails a 6-digit code (valid 5 minutes). The answer is the same whether or not the address already has an account; an existing account gets a "you already have an account" e-mail instead of a code. |
+| Sign-up, step 2 | `POST /api/auth/register/verify-code` `{ email, code }` | Creates the account with the e-mail **confirmed**. 3 wrong codes → 30 min block, 6 → 24 h. |
+| Old sign-up without a code | `POST /api/auth/register` | `410 {"code":"signup_requires_code"}` |
+| Sign-up with a wallet | `POST /api/auth/web3/register` | `410 {"code":"wallet_signup_closed"}` — a wallet never creates an account. |
+| Confirm the e-mail (older accounts) | `POST /api/auth/email/confirm/send`, `POST /api/auth/email/confirm/verify` `{ code }` | JWT. Code valid 10 minutes, a new one at most once a minute; 5 wrong entries void the code, 10 lock the step for 24 h. `GET /api/auth/me` returns `emailConfirmed` and `emailConfirmedAt`. |
+| Sign-in | `POST /api/auth/login` | With two-factor on: a challenge, then `POST /api/auth/login/2fa` (at most 5 wrong codes per challenge). A correct code e-mailed to the account's current address also confirms that address. |
+| Wallet sign-in | `POST /api/auth/web3/nonce`, `POST /api/auth/web3/login` | Part of the cryptocurrency features (answers `410` while they are not offered). Works **only** for a wallet the merchant added in **Profile** (signed message) to an account whose e-mail is confirmed; any other wallet → `403 {"code":"wallet_not_attached"}`. Two-factor applies. |
+
 ---
 
 ## Payment requests

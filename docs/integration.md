@@ -28,7 +28,10 @@ This guide walks you through integrating GembaPay into your website or applicati
 ### Step 1: Register as a Merchant
 
 1. Visit https://merchant-dashboard.gembapay.com
-2. Create an account with your email address
+2. Create an account with your e-mail address: enter the 6-digit code we e-mail you — the account is
+   created with the e-mail **confirmed**. This is the only way to open an account (no sign-up by API call,
+   no sign-up with a crypto wallet). Accounts opened before 7 Dec 2026 see a **"Confirm your e-mail"** banner
+   in the dashboard until they confirm their address with a code.
 
 You can build and test right away with a **test** API key. **Live** keys only work once your KYC
 is approved — until then a live key answers `403` with `"code": "kyc_required"`.
@@ -114,10 +117,14 @@ sanctions lists. If the person who confirmed the company is no longer registered
 representative, or the company is no longer active, the confirmation is withdrawn in every GEMBA product
 that relies on it and the account returns to **Limited** until a current legal representative confirms it
 again. A confirmation is valid for 3 years from the identity check; the same person's confirmation can be
-reused in other GEMBA products only for the same confirmed e-mail address. GembaPay does not take over
-such a confirmation yet (it needs a confirmed account e-mail, which GembaPay does not record yet), so a
-GembaPay account always starts its own identity check; when the representative verifies through the
-e-mailed link, the result is kept for that e-mail address.
+reused in other GEMBA products only for the same confirmed e-mail address. GembaPay takes it over when the
+account's e-mail is **confirmed** (a 6-digit code was entered for it — at sign-up, as an e-mail login code,
+or in the "Confirm your e-mail" banner): when you submit the KYC form (or confirm the e-mail later), GembaPay
+asks Gemba Verify whether that address already has a valid identity check. If it has, the KYC page shows
+**"Your identity is already verified with Gemba Verify (valid until …)"** — no new selfie. Otherwise the
+normal identity check above runs, and its result is kept for the confirmed address. One e-mail address =
+one account; an unconfirmed address is never used for this. If the account's e-mail changes, it is
+unconfirmed until a new code is entered.
 
 ### Step 2: Connect Payment Methods
 

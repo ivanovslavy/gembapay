@@ -46,6 +46,21 @@ their identity — an ID document plus a live selfie at Stripe (Stripe Identity,
   e-mail (valid 7 days, up to 3 attempts; a new link replaces the old one) and the KYC page shows where it
   was sent, until when it is valid, whether it was opened and the attempts.
 
+**Companies from other countries (register extract).** Where Gemba Verify cannot read the country's
+register (every country not listed above, e.g. Germany, Spain, the Netherlands, Austria, Italy, the UK),
+the KYC page shows a **"Company documents"** card after you submit: tap **"Upload the extract"** and
+upload a current official extract from the business register — not older than 3 months, showing the
+company's number, name, status and legal representatives (e.g. Germany: "Aktueller Ausdruck (AD)" from
+handelsregister.de, free; Spain: nota simple; Netherlands: uittreksel KvK). The upload page belongs to
+Gemba Verify and works on a phone (PDF, or a photo with the camera); the link is single-use and a new one
+replaces the old one. The files go only to Gemba Verify (stored encrypted, not in GembaPay) and are
+checked automatically once a day, including by an AI provider (Anthropic, PBC) — see the
+[Privacy Policy](https://gembapay.com/privacy). The card shows the status: under review (a decision usually
+within 24 hours; the review starts once the representative has verified their identity), approved, or
+rejected with the reasons — then upload a new extract. The representative still verifies their identity
+as above and must be named in the extract. An approved extract counts for 1 year; after that the card asks
+for a new one. Until it is approved the account stays **Limited**.
+
 **The register decides, not the job title.** Only a person registered as a legal representative
 (e.g. Bulgaria: Управител / Представляващ, an AD's executive director; France: Président / Directeur
 général / Gérant; Norway: Daglig leder / Styrets leder / Innehaver; Czechia: jednatel / člen
@@ -56,7 +71,7 @@ joint representation. A decision usually takes minutes:
 
 - the company and one legal representative's identity are verified → **approved, Full** (no limit);
 - the company is active in the register and not sanctioned, but no representative has verified yet (or a
-  country without an online register) → **approved, Limited** (see below);
+  country without an online register and no approved register extract yet) → **approved, Limited** (see below);
 - sanctions match, or a deleted or insolvent company → **rejected**;
 - missing or failed data → no decision yet: the dashboard shows the reasons, fix them and resubmit.
 
@@ -67,8 +82,8 @@ High-risk accounts are always reviewed by a person, and GembaPay can review or c
 | Mode | When | Live payments |
 | --- | --- | --- |
 | Test | always (test keys) | none — test payments only, no checks |
-| Limited | company active in the register and not sanctioned; no legal representative has verified their identity yet (or no online register for the country) | up to **€3,000 per calendar month** and **€100 per calendar day** |
-| Full | one legal representative from the register has verified their identity | no limit |
+| Limited | company active in the register and not sanctioned; no legal representative has verified their identity yet (or no online register for the country and no approved register extract) | up to **€3,000 per calendar month** and **€100 per calendar day** |
+| Full | one legal representative from the register (or from an approved register extract) has verified their identity | no limit |
 
 In **Limited** mode both limits are enforced for every live payment: a payment that would take the
 month's or the day's confirmed live volume **over** a limit is refused — `403` with
@@ -99,7 +114,10 @@ sanctions lists. If the person who confirmed the company is no longer registered
 representative, or the company is no longer active, the confirmation is withdrawn in every GEMBA product
 that relies on it and the account returns to **Limited** until a current legal representative confirms it
 again. A confirmation is valid for 3 years from the identity check; the same person's confirmation can be
-reused in other GEMBA products only for the same confirmed e-mail address.
+reused in other GEMBA products only for the same confirmed e-mail address. GembaPay does not take over
+such a confirmation yet (it needs a confirmed account e-mail, which GembaPay does not record yet), so a
+GembaPay account always starts its own identity check; when the representative verifies through the
+e-mailed link, the result is kept for that e-mail address.
 
 ### Step 2: Connect Payment Methods
 

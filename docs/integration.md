@@ -429,9 +429,10 @@ app.post('/webhooks/gembapay',
     if (evt.test) return res.status(200).send('OK');          // dashboard "Send test"
     if (evt.event === 'payment.completed') {
       // evt.payment.paymentProvider: 'stripe' or 'paypal'
-      // Ship only what was paid: compare with YOUR stored order before fulfilling.
+      // Ship only what was paid: compare with YOUR stored order before fulfilling —
+      // the mode too (evt.testMode true = a test payment, never for a live order).
       const order = findOrder(evt.payment.orderId);
-      if (order && Number(evt.payment.amountOriginal) === Number(order.amount)
+      if (order && evt.testMode === order.isTest && Number(evt.payment.amountOriginal) === Number(order.amount)
           && evt.payment.currencyOriginal === order.currency) {
         fulfillOrder(evt.payment.orderId, evt.payment);       // once per orderId / eventId
       }

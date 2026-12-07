@@ -301,7 +301,7 @@ PayPal payments also carry `payment.tokenAmount` (= `amount`). There is no `cust
 `metadata` in this event; fetch `GET /api/merchant/payment/:orderId` if you need the stored order.
 
 **Handle:** mark the order paid and fulfil it — once per `orderId`. Check `amountOriginal` +
-`currencyOriginal` against the order before you ship.
+`currencyOriginal` and `testMode` against the order before you ship (a test payment never pays a live order).
 
 ### payment.refunded
 

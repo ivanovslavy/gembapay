@@ -388,7 +388,9 @@ The checkout opens in the customer's browser language (English, Bulgarian or Spa
 them, append `lang=en|bg|es` and/or `theme=light|dark` to the `paymentUrl` query.
 
 **After paying, the customer stays on GembaPay.** They land on `payment.gembapay.com/success/…`,
-which confirms the payment; there is no return URL and no automatic redirect back to your site.
+which shows the customer the result; there is no return URL and no automatic redirect back to your site.
+This page is for the customer only — it is **not** proof of payment for your shop: mark an order paid only
+from the `payment.completed` webhook (or `payment-status` from your server).
 Opening the checkout in a new tab while your own page waits for the result (your backend polling
 `payment-status` or receiving the webhook) gives the smoothest experience.
 
@@ -427,7 +429,12 @@ app.post('/webhooks/gembapay',
     if (evt.test) return res.status(200).send('OK');          // dashboard "Send test"
     if (evt.event === 'payment.completed') {
       // evt.payment.paymentProvider: 'stripe' or 'paypal'
-      fulfillOrder(evt.payment.orderId, evt.payment);         // once per orderId / eventId
+      // Ship only what was paid: compare with YOUR stored order before fulfilling.
+      const order = findOrder(evt.payment.orderId);
+      if (order && Number(evt.payment.amountOriginal) === Number(order.amount)
+          && evt.payment.currencyOriginal === order.currency) {
+        fulfillOrder(evt.payment.orderId, evt.payment);       // once per orderId / eventId
+      }
     } else if (evt.event === 'subscription.payment') {
       recordSubscriptionCycle(evt);                           // flat payload, no orderId; use eventId
     }
@@ -581,11 +588,9 @@ function CheckoutButton({ product }) {
       const response = await fetch('/api/create-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          productId: product.id,
-          amount: product.price,
-          currency: currency
-        })
+        // Only the product and the wanted currency. Never send the price from the browser:
+        // your server looks it up in its own catalogue and creates the payment request with it.
+        body: JSON.stringify({ productId: product.id, currency })
       });
       
       const data = await response.json();

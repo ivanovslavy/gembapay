@@ -182,7 +182,9 @@ class GembaPay {
    * @param {Object} req - Express/HTTP request object
    * @returns {Object} Parsed webhook event { event, payment, testMode }
    */
-  parseWebhook(req, { requireV2 = false } = {}) {
+  // requireV2 defaults to true since 1.7.0: GembaPay signs every webhook with the timestamped Signature-V2, so a
+  // request with only the legacy (untimed, replayable) signature is refused. { requireV2: false } restores the fallback.
+  parseWebhook(req, { requireV2 = true } = {}) {
     const signature = req.headers['x-gembapay-signature'];
     const signatureV2 = req.headers['x-gembapay-signature-v2'];
     // Prefer the RAW body — mount the route with express.raw({ type: 'application/json' }).

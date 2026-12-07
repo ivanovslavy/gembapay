@@ -1,5 +1,14 @@
 # Changelog — `gembapay` (npm)
 
+## 1.7.0 — 2026-12-07
+
+**Changed (security)**
+- `parseWebhook` / `webhookHandler`: `requireV2` now defaults to `true`. A webhook that carries only the legacy
+  `X-GembaPay-Signature` (no timestamp, so a copied request could be replayed) is refused with `401`. GembaPay sends
+  the timestamped `X-GembaPay-Signature-V2` on every webhook, so integrations that receive GembaPay's own webhooks need
+  no change. `{ requireV2: false }` restores the legacy fallback.
+- README: the webhook examples compare `amountOriginal` / `currencyOriginal` with the stored order before fulfilling.
+
 ## 1.6.2 — 2026-12-06
 
 README and types only — no runtime change (errors already carried the API's `code` and body).

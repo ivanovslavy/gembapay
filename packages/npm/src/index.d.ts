@@ -440,10 +440,10 @@ declare module 'gembapay' {
     /** Verify the legacy X-GembaPay-Signature header (no replay protection) */
     verifyWebhook(payload: string | Buffer | object, signature: string): boolean;
 
-    /** Parse and verify a webhook request — uses Signature-V2 when present */
+    /** Parse and verify a webhook request — requires Signature-V2 (requireV2 defaults to true; false allows the legacy signature) */
     parseWebhook(req: { headers: Record<string, string | undefined>; body: any; rawBody?: any }, options?: { requireV2?: boolean }): WebhookEvent;
 
-    /** Express middleware for webhook handling (mount with express.raw) */
+    /** Express middleware for webhook handling (mount with express.raw); requireV2 defaults to true */
     webhookHandler(handler: (event: WebhookEvent) => Promise<void>, options?: { requireV2?: boolean }): (req: any, res: any) => Promise<void>;
   }
 

@@ -54,7 +54,8 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
   await test('parseWebhook: invalid V2 is NOT rescued by a valid legacy signature', () => {
     assert.throws(() => client.parseWebhook(req({ 'x-gembapay-signature-v2': `t=${now() - 3600},v1=${v1(SECRET, now() - 3600)}`, 'x-gembapay-signature': legacy(SECRET) })), /Invalid webhook signature/);
   });
-  await test('parseWebhook: legacy accepted only without V2', () => assert.strictEqual(client.parseWebhook(req({ 'x-gembapay-signature': legacy(SECRET) })).event, 'payment.completed'));
+  await test('parseWebhook: legacy-only refused by default (1.7.0)', () => assert.throws(() => client.parseWebhook(req({ 'x-gembapay-signature': legacy(SECRET) })), /Invalid webhook signature/));
+  await test('parseWebhook: legacy accepted with { requireV2: false }, only without V2', () => assert.strictEqual(client.parseWebhook(req({ 'x-gembapay-signature': legacy(SECRET) }), { requireV2: false }).event, 'payment.completed'));
   await test('parseWebhook: requireV2 refuses legacy-only', () => assert.throws(() => client.parseWebhook(req({ 'x-gembapay-signature': legacy(SECRET) }), { requireV2: true }), /Invalid/));
 
   const run = async (headers) => {
@@ -71,6 +72,7 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
     const r = await run({ 'x-gembapay-signature-v2': `t=${now()},v1=${'a'.repeat(64)}` });
     assert.strictEqual(r.status, 401); assert.strictEqual(r.got, null);
   });
+  await test('webhookHandler: legacy-only → 401 by default', async () => { const r = await run({ 'x-gembapay-signature': legacy(SECRET) }); assert.strictEqual(r.status, 401); assert.strictEqual(r.got, null); });
 
   // ── API methods build the right requests (transport mocked) ──
   const calls = [];

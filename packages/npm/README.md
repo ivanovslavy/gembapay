@@ -117,9 +117,10 @@ or PayPal payment; the provider is in the webhook (`payment.paymentProvider`).
 
 GembaPay signs every webhook. `parseWebhook` and `webhookHandler` verify the timestamped
 **`X-GembaPay-Signature-V2`** header (`t=<unix>,v1=<hex>`, HMAC-SHA256 over `"<t>.<raw body>"`) and
-reject requests older than 5 minutes — a copied webhook cannot be replayed. Only when a request has no
-V2 header do they fall back to the legacy `X-GembaPay-Signature` (bare hex over the raw body); pass
-`{ requireV2: true }` to refuse legacy-only requests. `verifyWebhookV2(rawBody, header)` and
+reject requests older than 5 minutes — a copied webhook cannot be replayed. Since 1.7.0 a request with
+only the legacy `X-GembaPay-Signature` (bare hex over the raw body, no timestamp) is refused by default —
+GembaPay sends Signature-V2 on every webhook. Pass `{ requireV2: false }` only if you must accept the
+legacy header. `verifyWebhookV2(rawBody, header)` and
 `verifyWebhook(rawBody, signature)` are available for manual checks. Mount the webhook route
 with `express.raw({ type: 'application/json' })` so the SDK sees the exact bytes that were signed
 (a parsed `express.json()` body is re-serialized as a fallback, which is less reliable).
@@ -138,6 +139,10 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
     if (event.event === 'payment.completed') {
       console.log(`✓ Order ${event.payment.orderId} paid`);
       console.log(`  ${event.payment.amountOriginal} ${event.payment.currencyOriginal} via ${event.payment.paymentProvider}`);
+      // ship only what was paid: compare with YOUR stored order first
+      const order = await getOrder(event.payment.orderId);
+      if (!order || Number(event.payment.amountOriginal) !== Number(order.amount)
+          || event.payment.currencyOriginal !== order.currency) return;
       await fulfillOrder(event.payment.orderId);
     }
   })
@@ -311,7 +316,11 @@ app.post('/api/checkout', express.json(), async (req, res) => {
 app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
   gembapay.webhookHandler(async (event) => {
     if (event.event === 'payment.completed') {
-      await fulfillOrder(event.payment.orderId);
+      const order = await getOrder(event.payment.orderId);           // your stored order
+      if (order && Number(event.payment.amountOriginal) === Number(order.amount)
+          && event.payment.currencyOriginal === order.currency) {
+        await fulfillOrder(event.payment.orderId);                   // only what was paid
+      }
     }
   })
 );
@@ -352,7 +361,7 @@ app.listen(3000);
 | `setPaymentLinkStatus(id, status)` / `deletePaymentLink(id)` | Disable / enable / delete a link |
 | `verifyWebhookV2(rawBody, header, { toleranceSec }?)` | Verify `X-GembaPay-Signature-V2` |
 | `verifyWebhook(rawBody, signature)` | Verify the legacy signature |
-| `parseWebhook(req, { requireV2 }?)` | Parse & verify an Express request (V2 when present) |
+| `parseWebhook(req, { requireV2 }?)` | Parse & verify an Express request (Signature-V2 required by default) |
 | `webhookHandler(fn, { requireV2 }?)` | Express webhook middleware |
 
 ## Fee Structure

@@ -215,7 +215,8 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
    `window.location.href = paymentUrl`) or a new tab (`window.open(paymentUrl, '_blank')`).
 3. The customer picks card or PayPal and pays on Stripe Checkout / PayPal.
 4. The customer lands on GembaPay's own result page
-   (`https://payment.gembapay.com/success/<token>`), which confirms the payment and tells them they can
+   (`https://payment.gembapay.com/success/<token>`), which shows them the result (it is not proof of payment —
+   step 5 is) and tells them they can
    close the window.
 5. Your server learns the result from the [`payment.completed` webhook](webhooks.md#paymentcompleted)
    and/or by asking [`GET /api/merchant/payment-status/:orderId`](#order-status).
@@ -817,7 +818,7 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 | `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `idempotency_key_required`. |
 | `401` | `No API key provided`, `Invalid API key format`, `Invalid or expired token` (unknown/revoked key, or an API key on a dashboard endpoint), `API key is disabled`, `API key has expired`, `Merchant account is not active`. |
 | `402` | A subscription upgrade whose difference was not paid. |
-| `403` | `kyc_required` — `KYC verification required` (live key before KYC approval); `monthly_limit_reached` — `Monthly limit reached` / `daily_limit_reached` — `Daily limit reached` (Limited mode: a live payment would exceed €3,000 in the calendar month or €100 in the calendar day, or a limit is already reached); `link_unavailable:limit` (public checkout of a Limited merchant's live link); `Domain not allowed` (domain binding); `missing_scope`. |
+| `403` | `kyc_required` — `KYC verification required` (live key before KYC approval); `monthly_limit_reached` — `Monthly limit reached` / `daily_limit_reached` — `Daily limit reached` (Limited mode: a live payment would exceed €3,000 in the calendar month or €100 in the calendar day, or a limit is already reached); `link_unavailable:limit` (public checkout of a Limited merchant's live link); `merchant_suspended` — `Account suspended` (every key of a suspended account); `merchant_unavailable` / `payment_unavailable` (the hosted checkout of a live payment when the account is suspended, not active or no longer KYC-approved, or the payment would exceed a Limited-mode limit — re-checked when the customer starts paying; live payment links and plans answer `409 link_unavailable:merchant_unavailable` / `merchant_unavailable`); `Domain not allowed` (domain binding); `missing_scope`. |
 | `404` | `Order not found` and other unknown or other-mode objects. |
 | `409` | `Order ID already exists`; `already_refunded`, `not_refundable`; `idempotency_in_progress`; `link_unavailable:<reason>`. |
 | `410` | `PAYMENT_EXPIRED` — the payment request is past `expiresAt` (checkout endpoints). |

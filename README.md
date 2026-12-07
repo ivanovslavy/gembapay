@@ -28,11 +28,12 @@ account**. Gemba EOOD never holds, controls, or has access to merchant or custom
 4. [Processing Fees](#processing-fees)
 5. [Payment Links](#payment-links)
 6. [Subscriptions](#subscriptions)
-7. [Integration Packages](#integration-packages)
-8. [Documentation](#documentation)
-9. [Security](#security)
-10. [Regulatory Position](#regulatory-position)
-11. [License](#license)
+7. [Merchant Verification](#merchant-verification)
+8. [Integration Packages](#integration-packages)
+9. [Documentation](#documentation)
+10. [Security](#security)
+11. [Regulatory Position](#regulatory-position)
+12. [License](#license)
 
 ---
 
@@ -42,7 +43,7 @@ account**. Gemba EOOD never holds, controls, or has access to merchant or custom
 
 - Funds settle straight into the merchant's own Stripe or PayPal account
 - No intermediate custody, no escrow, no holding period imposed by GembaPay
-- The 1% platform fee is collected automatically at the time of the transaction
+- The platform fee (1% + €0.20 per payment) is collected automatically at the time of the transaction
 
 **Payment Methods**
 
@@ -159,11 +160,33 @@ a 6-digit email code; cancellation is cancel-at-period-end.
 
 ---
 
+## Merchant Verification
+
+Sign-up is only with an e-mail address and a 6-digit code sent to it. Verification is automatic, through
+**Gemba Verify** (GEMBA IT's verification service): the company in the official business register
+(Bulgaria, France, Norway, Czechia, Poland, Slovakia, Latvia, Estonia, Cyprus, United Kingdom), the VAT
+number in VIES, and sanctions screening of the company and its representative. One legal representative
+then verifies their identity with an ID document and a live selfie at Stripe (Stripe Identity) — directly,
+or through a one-time personal link if someone else registered the account. Companies from countries whose
+register cannot be read automatically upload a register extract to Gemba Verify. Merchants upload no
+documents to GembaPay.
+
+| Mode    | Live payments |
+| ------- | ------------- |
+| Test    | none — test keys only, no checks |
+| Limited | up to €3,000 per calendar month and €100 per calendar day |
+| Full    | no limit |
+
+Details: [integration guide](docs/integration.md).
+
+---
+
 ## Integration Packages
 
 | Package                                      | Location                    |
 | -------------------------------------------- | --------------------------- |
 | Node.js SDK — npm package [`gembapay`](https://www.npmjs.com/package/gembapay) | [`packages/npm/`](packages/npm/) |
+| PHP SDK — Composer package [`gembapay/gembapay-php`](https://packagist.org/packages/gembapay/gembapay-php) | Packagist |
 | WooCommerce plugin                            | [`packages/woocommerce/`](packages/woocommerce/) |
 
 ---
@@ -191,7 +214,7 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 # → 201 { "paymentUrl": "https://payment.gembapay.com/checkout/<token>", ... }
 ```
 
-The request can be paid for 24 hours. To reserve something for a shorter time add `expiresInMinutes`
+When `currency` is omitted it defaults to `EUR`. The request can be paid for 24 hours. To reserve something for a shorter time add `expiresInMinutes`
 (5 … 1440), e.g. `"expiresInMinutes":30`.
 
 Send the customer to `paymentUrl` (redirect or new tab — the checkout cannot be framed), then mark the

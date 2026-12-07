@@ -103,6 +103,10 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
   await test('createPayment: a bad expiresInMinutes never leaves the client', async () => {
     for (const v of [4, 1441, 30.5, '30', NaN]) await assert.rejects(client.createPayment({ orderId: 'x', amount: 1, expiresInMinutes: v }), /expiresInMinutes/);
   });
+  await test('createPayment: currency defaults to EUR when omitted (1.7.2), an explicit USD is kept', async () => {
+    await client.createPayment({ orderId: 'O-4', amount: 7 }); assert.strictEqual(calls.pop().b.currency, 'EUR');
+    await client.createPayment({ orderId: 'O-5', amount: 7, currency: 'USD' }); assert.strictEqual(calls.pop().b.currency, 'USD');
+  });
   await test('createPayment: POST /api/merchant/payment-request with the four documented fields', async () => {
     await client.createPayment({ orderId: 'O-2', amount: 12.5, currency: 'EUR', description: 'd' }); const c = calls.pop();
     assert.strictEqual(c.method, 'POST'); assert.strictEqual(c.path, '/api/merchant/payment-request');

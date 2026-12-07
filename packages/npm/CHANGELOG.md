@@ -1,5 +1,11 @@
 # Changelog — `gembapay` (npm)
 
+## 1.7.2 — 2026-12-07
+
+**Changed**
+- `createPayment`: the default currency is now **EUR** when omitted (was USD) — the same default as the API since
+  2026-12-07. Pass `currency: 'USD'` explicitly to keep USD.
+
 ## 1.7.1 — 2026-12-07
 
 README and a type comment only — no runtime change.

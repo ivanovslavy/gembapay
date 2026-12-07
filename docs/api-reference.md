@@ -144,7 +144,7 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 |-------|------|----------|-------------|
 | `orderId` | string | yes | Your order id. Unique within **your** account across test **and** live — reusing one answers `409 Order ID already exists`. Use a fresh id per payment attempt (e.g. `WC-1234-1732950000`). |
 | `amount` | number or numeric string | yes | Greater than 0, at most 1,000,000, in `currency`. |
-| `currency` | string | no | ISO 4217 code, default `USD`. 70 currencies; list: [`GET /api/customer/currencies`](#currencies-and-conversion). |
+| `currency` | string | no | ISO 4217 code, default **`EUR`** (since 2026-12-07; before that `USD` — an integration that relied on the old default must now send `"currency": "USD"`). 70 currencies; list: [`GET /api/customer/currencies`](#currencies-and-conversion). |
 | `description` | string | no | Shown on the checkout. Default `Payment for <orderId>`. |
 | `expiresInMinutes` | integer | no | How long the request can be paid, **5 … 1440** minutes. Default `1440` (24 hours). |
 

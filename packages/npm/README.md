@@ -79,6 +79,9 @@ const payment = await gembapay.createPayment({
 res.redirect(payment.paymentUrl);
 ```
 
+Without `currency` the payment is in **EUR** (since 1.7.2 and on the API since 2026-12-07; before that USD).
+If your integration relied on the USD default, pass `currency: 'USD'` explicitly.
+
 #### Payment with a shorter expiry
 
 By default a payment request can be paid for 24 hours. `expiresInMinutes` (whole number, 5 … 1440) makes it

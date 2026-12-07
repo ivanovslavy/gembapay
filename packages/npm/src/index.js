@@ -46,7 +46,7 @@ class GembaPay {
    * @param {Object} params
    * @param {string} params.orderId - Your unique order identifier
    * @param {number} params.amount - Payment amount
-   * @param {string} [params.currency='USD'] - ISO 4217 code (70 supported)
+   * @param {string} [params.currency='EUR'] - ISO 4217 code (70 supported); EUR when omitted since 1.7.2 (was USD)
    * @param {string} [params.description] - Shown on the checkout
    * @param {number} [params.expiresInMinutes=1440] - How long it can be paid: whole minutes, 5 … 1440
    * @returns {Promise<Object>} { success, orderId, paymentUrl, amountUsd, amountOriginal, currencyOriginal,
@@ -54,7 +54,7 @@ class GembaPay {
    *   The request expires at expiresAt (24 h by default). Only these fields are sent: the API has no return URL,
    *   customer email or metadata parameter.
    */
-  async createPayment({ orderId, amount, currency = 'USD', description, expiresInMinutes } = {}) {
+  async createPayment({ orderId, amount, currency = 'EUR', description, expiresInMinutes } = {}) {
     if (!orderId) throw new GembaPayError('orderId is required', null, 'missing_param');
     if (!amount || amount <= 0) throw new GembaPayError('amount must be greater than 0', null, 'invalid_param');
 

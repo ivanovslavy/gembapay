@@ -15,7 +15,7 @@ declare module 'gembapay' {
     orderId: string;
     /** Payment amount (> 0, max 1,000,000; whole units for JPY, KRW, VND, CLP, PYG, ISK, UGX) */
     amount: number | string;
-    /** ISO 4217 code — 70 supported (default: 'USD') */
+    /** ISO 4217 code — 70 supported (default: 'EUR' since 1.7.2; was 'USD') */
     currency?: string;
     /** Shown on the checkout */
     description?: string;

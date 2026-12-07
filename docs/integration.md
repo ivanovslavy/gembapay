@@ -362,7 +362,8 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 
 `exchangeRate` is units of the order currency per 1 USD (`amountUsd = amountOriginal / exchangeRate`).
 `allowedMethods` lists what the checkout will offer. Only `orderId`, `amount`, `currency`, `description`
-and `expiresInMinutes` are read.
+and `expiresInMinutes` are read. Without `currency` the request is in **EUR** (since 2026-12-07; before that the
+default was USD — if your integration relied on it, send `"currency": "USD"` explicitly).
 
 **Expiry.** The request can be paid for 24 hours. Send `expiresInMinutes` (whole number, 5 … 1440) to
 make it shorter, for example while you hold tickets or stock:
@@ -594,7 +595,7 @@ import { useState } from 'react';
 
 function CheckoutButton({ product }) {
   const [loading, setLoading] = useState(false);
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrency] = useState('EUR');
   
   const currencies = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD'];
   

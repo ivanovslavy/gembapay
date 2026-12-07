@@ -4,7 +4,7 @@ const https = require('https');
 const crypto = require('crypto');
 
 const BASE_URL = 'https://api.gembapay.com';
-const VERSION = '1.6.0';
+const VERSION = require('../package.json').version;
 const SIGNATURE_TOLERANCE_SEC = 300;
 
 class GembaPayError extends Error {
@@ -16,6 +16,40 @@ class GembaPayError extends Error {
     /** The parsed error body from the API (or the raw text when it was not JSON), if any. */
     this.body = body === undefined ? null : body;
   }
+}
+
+// Metadata rules — the same as the API (docs/api-reference.md#metadata); checked here so a mistake fails fast.
+const METADATA_RESERVED = ['orderId', 'merchantId', 'merchantEmail', 'feeRate', 'fixedFeeEur', 'feeInEur',
+  'feeInPaymentCurrency', 'paymentCurrency', 'paymentAmount', 'gembapayRefundId', '__proto__', 'constructor', 'prototype'];
+function metadataProblem(m) {
+  if (m === null || typeof m !== 'object' || Array.isArray(m) || ![Object.prototype, null].includes(Object.getPrototypeOf(m))) {
+    return 'metadata must be a plain object of key/value pairs';
+  }
+  const keys = Object.keys(m);
+  if (keys.length > 20) return `metadata may have at most 20 keys (got ${keys.length})`;
+  const out = {};
+  for (const k of keys) {
+    if (!/^[A-Za-z0-9_]{1,40}$/.test(k)) return `metadata key "${k.slice(0, 60)}" is invalid: use 1-40 characters A-Z, a-z, 0-9 or _`;
+    if (METADATA_RESERVED.includes(k)) return `metadata key "${k}" is reserved by GembaPay`;
+    const v = m[k];
+    if (typeof v === 'number' && !Number.isFinite(v)) return `metadata value of "${k}" must be a finite number`;
+    if (!['string', 'number', 'boolean'].includes(typeof v)) return `metadata value of "${k}" must be a string, a number or a boolean`;
+    const s = String(v);
+    if (s.length > 500) return `metadata value of "${k}" is longer than 500 characters`;
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001F\u007F]/.test(s)) return `metadata value of "${k}" contains control characters`;
+    out[k] = s;
+  }
+  if (Buffer.byteLength(JSON.stringify(out), 'utf8') > 4096) return 'metadata is larger than 4096 bytes';
+  return null;
+}
+function statementQuery({ month, partnerRef, format, lang }) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))) throw new GembaPayError("month must be 'YYYY-MM'", null, 'invalid_param');
+  const q = new URLSearchParams({ month });
+  if (partnerRef) q.set('partnerRef', String(partnerRef));
+  if (format) q.set('format', format);
+  if (lang) q.set('lang', lang);
+  return q.toString();
 }
 
 class GembaPay {
@@ -49,12 +83,14 @@ class GembaPay {
    * @param {string} [params.currency='EUR'] - ISO 4217 code (70 supported); EUR when omitted since 1.7.2 (was USD)
    * @param {string} [params.description] - Shown on the checkout
    * @param {number} [params.expiresInMinutes=1440] - How long it can be paid: whole minutes, 5 … 1440
+   * @param {Object} [params.metadata] - Your own key/value data (since 1.8.0), e.g. { partnerRef, partnerFeeAmount }:
+   *   ≤ 20 keys (A-Z a-z 0-9 _, 1-40 chars), values string ≤ 500 chars / finite number / boolean (stored as strings).
+   *   Passed to Stripe (metadata) and PayPal (custom_id), returned by getPayment() and in webhooks (payment.metadata).
    * @returns {Promise<Object>} { success, orderId, paymentUrl, amountUsd, amountOriginal, currencyOriginal,
-   *   exchangeRate (units of currencyOriginal per 1 USD), allowedMethods, expiresAt }.
-   *   The request expires at expiresAt (24 h by default). Only these fields are sent: the API has no return URL,
-   *   customer email or metadata parameter.
+   *   exchangeRate (units of currencyOriginal per 1 USD), allowedMethods, expiresAt, metadata }.
+   *   The request expires at expiresAt (24 h by default). The API has no return URL or customer email parameter.
    */
-  async createPayment({ orderId, amount, currency = 'EUR', description, expiresInMinutes } = {}) {
+  async createPayment({ orderId, amount, currency = 'EUR', description, expiresInMinutes, metadata } = {}) {
     if (!orderId) throw new GembaPayError('orderId is required', null, 'missing_param');
     if (!amount || amount <= 0) throw new GembaPayError('amount must be greater than 0', null, 'invalid_param');
 
@@ -66,8 +102,45 @@ class GembaPay {
       }
       body.expiresInMinutes = expiresInMinutes;
     }
+    if (metadata !== undefined && metadata !== null) {
+      const problem = metadataProblem(metadata);
+      if (problem) throw new GembaPayError(problem, null, 'invalid_metadata');
+      if (Object.keys(metadata).length) body.metadata = metadata;
+    }
 
     return this._request('POST', '/api/merchant/payment-request', body);
+  }
+
+  // ── Partner statements (since 1.8.0) ─────────────────
+
+  /**
+   * Partner statement of one calendar month (UTC): your payments grouped by metadata.partnerRef with the
+   * partner commission (metadata.partnerFeeAmount; card and PayPal only). The key decides test/live.
+   * @param {Object} params
+   * @param {string} params.month - 'YYYY-MM'
+   * @param {string} [params.partnerRef] - Only this partner
+   * @returns {Promise<Object>} the statement: { month, mode, partnerRef, generatedAt, partners: [{ partnerRef, lines, totals }], totals }
+   */
+  async getPartnerStatement({ month, partnerRef } = {}) {
+    const qs = statementQuery({ month, partnerRef });
+    const res = await this._request('GET', `/api/merchant/partner-statements?${qs}`);
+    return res.statement || res;
+  }
+
+  /**
+   * The same statement as a file.
+   * @param {Object} params
+   * @param {string} params.month - 'YYYY-MM'
+   * @param {string} [params.partnerRef] - Only this partner
+   * @param {'csv'|'pdf'} [params.format='pdf']
+   * @param {'en'|'bg'|'es'} [params.lang='en'] - Labels in the file
+   * @returns {Promise<Buffer>}
+   */
+  async downloadPartnerStatement({ month, partnerRef, format = 'pdf', lang = 'en' } = {}) {
+    if (!['csv', 'pdf'].includes(format)) throw new GembaPayError("format must be 'csv' or 'pdf'", null, 'invalid_param');
+    if (!['en', 'bg', 'es'].includes(lang)) throw new GembaPayError("lang must be 'en', 'bg' or 'es'", null, 'invalid_param');
+    const qs = statementQuery({ month, partnerRef, format, lang });
+    return this._request('GET', `/api/merchant/partner-statements?${qs}`, null, {}, { raw: true });
   }
 
   /**
@@ -400,7 +473,7 @@ class GembaPay {
 
   // ── Internal ─────────────────────────────────────────
 
-  _request(method, path, body, extraHeaders = {}) {
+  _request(method, path, body, extraHeaders = {}, { raw = false } = {}) {
     return new Promise((resolve, reject) => {
       const url = new URL(this.baseUrl + path);
 
@@ -418,9 +491,12 @@ class GembaPay {
       };
 
       const req = https.request(options, (res) => {
-        let data = '';
-        res.on('data', (chunk) => data += chunk);
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
         res.on('end', () => {
+          const buf = Buffer.concat(chunks);
+          if (raw && res.statusCode < 400) return resolve(buf);
+          const data = buf.toString('utf8');
           let parsed;
           try {
             parsed = JSON.parse(data);

@@ -15,6 +15,8 @@ Accept credit cards (via Stripe) and PayPal through a single API. Funds settle d
 - **Direct settlement** — Payments route straight into your own Stripe or PayPal account
 - **70 currencies** — Price in any supported currency
 - **Test mode built-in** — Stripe and PayPal sandbox environments for development
+- **Metadata & partner statements** — attach your own data (e.g. a partner code and commission) to a payment and
+  pull a monthly partner statement (JSON, CSV, PDF)
 - **TypeScript support** — Full type definitions included
 - **Zero dependencies** — Uses only Node.js built-in modules
 
@@ -98,6 +100,27 @@ const payment = await gembapay.createPayment({
 
 console.log(payment.expiresAt); // 30 minutes from now — after that it cannot be paid
 ```
+
+#### Payment with metadata (e.g. a partner / affiliate)
+
+`metadata` (optional, since 1.8.0) attaches your own data to the order: up to 20 keys (`A–Z a–z 0–9 _`, 1–40
+characters), each value a string (≤ 500 characters), a number or a boolean — stored as strings. It is sent to
+Stripe (PaymentIntent metadata) and PayPal (`custom_id`), returned by `getPayment()` and in every payment webhook as
+`payment.metadata`, and never shown to the customer. An invalid object is rejected before any request
+(`GembaPayError` with code `invalid_metadata`).
+
+```javascript
+const payment = await gembapay.createPayment({
+  orderId: 'TICKET-1002',
+  amount: 50.00,
+  currency: 'EUR',
+  description: '2 tickets',
+  metadata: { partnerRef: 'P-7K2M9Q', partnerFeePercent: '5.00', partnerFeeAmount: '2.50', ticketCount: 2 }
+});
+console.log(payment.metadata.ticketCount); // "2"
+```
+
+`partnerRef` and `partnerFeeAmount` (the partner's commission for this order) feed the partner statements below.
 
 After paying, the customer stays on GembaPay's confirmation page — there is no return URL. Mark the
 order paid from the `payment.completed` webhook (below) or by polling `getPaymentStatus()`.
@@ -255,6 +278,22 @@ const { stats } = await gembapay.getStats();
 // { totalRevenue (USD, 30 days), totalTransactions, successRate (%), recentTransactions }
 ```
 
+### Partner statements
+
+Your payments of one calendar month (UTC) grouped by `metadata.partnerRef`, with the commission
+(`metadata.partnerFeeAmount` of card and PayPal payments; crypto counts 0; refunds reverse it — full or in proportion).
+The key decides the mode: a test key sees test payments only.
+
+```javascript
+const st = await gembapay.getPartnerStatement({ month: '2026-12', partnerRef: 'P-7K2M9Q' });
+for (const p of st.partners) console.log(p.partnerRef, p.totals); // [{ currency, sales, gross, netCommission, … }]
+
+const pdf = await gembapay.downloadPartnerStatement({ month: '2026-12', format: 'pdf', lang: 'en' }); // Buffer
+require('fs').writeFileSync('partners-2026-12.pdf', pdf);
+```
+
+Rules: [docs/partner-statements.md](https://github.com/ivanovslavy/gembapay/blob/main/docs/partner-statements.md).
+
 `listTransactions()` is deprecated: the transaction list is a dashboard-only endpoint, so the method
 rejects with code `not_available_with_api_key`.
 
@@ -362,6 +401,8 @@ app.listen(3000);
 | `getPayment(orderId)` | Get payment details |
 | `getPaymentStatus(orderId)` | Check payment status |
 | `getStats()` | Merchant statistics (last 30 days) |
+| `getPartnerStatement({ month, partnerRef? })` | Partner statement of a month (JSON) |
+| `downloadPartnerStatement({ month, partnerRef?, format?, lang? })` | The statement as a CSV / PDF `Buffer` |
 | `createPlan(params)` / `listPlans()` | Subscription plans |
 | `subscribe(planToken, { email, method?, firstChargeDiscount? })` | Start a subscription → `url` |
 | `repricePlan(planToken, amount)` | New price for everyone on the plan |

@@ -21,7 +21,13 @@ declare module 'gembapay' {
     description?: string;
     /** How long the request can be paid: whole minutes, 5 … 1440 (default 1440 = 24 h) */
     expiresInMinutes?: number;
+    /** Your own data (since 1.8.0): ≤ 20 keys [A-Za-z0-9_]{1,40}; string (≤ 500) / number / boolean values, stored as strings.
+     *  Sent to Stripe (metadata) and PayPal (custom_id), returned in getPayment() and webhooks (payment.metadata). */
+    metadata?: Record<string, string | number | boolean>;
   }
+
+  /** Metadata as GembaPay stores and returns it — every value a string. */
+  export type Metadata = Record<string, string>;
 
   export type PaymentRequestStatus = 'pending' | 'completed' | 'expired' | 'refunded' | (string & {});
 
@@ -39,6 +45,8 @@ declare module 'gembapay' {
     allowedMethods: ('stripe' | 'paypal' | (string & {}))[];
     /** Creation + expiresInMinutes (24 h by default) */
     expiresAt: string;
+    /** The metadata as stored, or null */
+    metadata: Metadata | null;
   }
 
   export interface PaymentStatus {
@@ -63,7 +71,8 @@ declare module 'gembapay' {
     description: string | null;
     /** Only for payment-link checkouts */
     customerEmail: string | null;
-    metadata: any;
+    /** Your metadata from the payment request; for a payment-link checkout the link's checkout data */
+    metadata: Metadata | null;
     network: string | null;
     paymentMode: string | null;
     merchantAddress: string | null;
@@ -123,8 +132,52 @@ declare module 'gembapay' {
       customerAddress?: string;
       /** PayPal only (= amount) */
       tokenAmount?: number;
+      /** The metadata of the payment request, or null */
+      metadata?: Metadata | null;
       timestamp?: string;
     };
+  }
+
+  export interface PartnerStatementLine {
+    type: 'sale' | 'refund';
+    id: string;
+    /** ISO 8601 (UTC) */
+    date: string;
+    orderId: string;
+    provider: 'stripe' | 'paypal' | 'crypto' | (string & {});
+    rail: 'fiat' | 'crypto';
+    currency: string;
+    /** Negative for refunds */
+    amount: number;
+    /** partnerFeeAmount (fiat only); negative for refunds; 0 for crypto */
+    commission: number;
+    feePercent: string | null;
+    ticketCount: string | null;
+    eventId: string | null;
+    source: string | null;
+    note: null | 'fiat_only' | 'legacy_refund';
+  }
+
+  export interface PartnerStatementTotals {
+    currency: string;
+    sales: number;
+    refunds: number;
+    gross: number;
+    refundedAmount: number;
+    netAmount: number;
+    commission: number;
+    refundedCommission: number;
+    netCommission: number;
+  }
+
+  export interface PartnerStatement {
+    /** 'YYYY-MM' (UTC) */
+    month: string;
+    mode: 'live' | 'test';
+    partnerRef: string | null;
+    generatedAt: string;
+    partners: { partnerRef: string; lines: PartnerStatementLine[]; totals: PartnerStatementTotals[] }[];
+    totals: PartnerStatementTotals[];
   }
 
   export interface Refund {
@@ -150,6 +203,8 @@ declare module 'gembapay' {
     paymentMethod: PaymentMethod | null;
     /** Provider payment id (pi_… / PayPal capture id) */
     reference: string;
+    /** The metadata of the payment request, or null */
+    metadata?: Metadata | null;
   }
 
   export interface PaymentRefundedEvent extends WebhookEnvelope {
@@ -171,12 +226,13 @@ declare module 'gembapay' {
       /** Always false: the customer may retry until expiresAt */
       final: false;
       expiresAt: string | null;
+      metadata?: Metadata | null;
     };
   }
 
   export interface PaymentExpiredEvent extends WebhookEnvelope {
     event: 'payment.expired';
-    payment: { orderId: string; amount: number; currency: string; status: 'expired'; expiresAt: string };
+    payment: { orderId: string; amount: number; currency: string; status: 'expired'; expiresAt: string; metadata?: Metadata | null };
   }
 
   export interface Dispute {
@@ -411,6 +467,11 @@ declare module 'gembapay' {
 
     /** Merchant statistics (last 30 days) */
     getStats(): Promise<StatsResponse>;
+
+    /** Partner statement of a month (metadata.partnerRef, commission = partnerFeeAmount, fiat only); the key decides test/live */
+    getPartnerStatement(params: { month: string; partnerRef?: string }): Promise<PartnerStatement>;
+    /** The statement as a CSV or PDF file */
+    downloadPartnerStatement(params: { month: string; partnerRef?: string; format?: 'csv' | 'pdf'; lang?: 'en' | 'bg' | 'es' }): Promise<Buffer>;
 
     /** Subscriptions (the key decides test/live) */
     createPlan(params: CreatePlanParams): Promise<Plan>;

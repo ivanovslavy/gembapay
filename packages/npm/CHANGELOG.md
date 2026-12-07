@@ -1,5 +1,21 @@
 # Changelog — `gembapay` (npm)
 
+## 1.8.0 — 2026-12-07
+
+**Added**
+- `createPayment({ …, metadata })`: your own key/value data on the payment request (≤ 20 keys, string / number /
+  boolean values, stored as strings) — sent to Stripe and PayPal, returned by `getPayment()` and in webhooks as
+  `payment.metadata`. Checked before the request: an invalid object rejects with code `invalid_metadata`.
+  Without `metadata` the request body is exactly as before.
+- `getPartnerStatement({ month, partnerRef? })` and `downloadPartnerStatement({ month, partnerRef?, format, lang })`
+  — the monthly partner statement (`GET /api/merchant/partner-statements`) as JSON or as a CSV / PDF `Buffer`.
+- Types: `CreatePaymentParams.metadata`, `Metadata`, `PaymentResponse.metadata`, `Order.metadata`,
+  `payment.metadata` on the payment webhooks, `PartnerStatement`.
+
+**Fixed**
+- Responses are collected as bytes and decoded once (a multi-byte character split between two chunks could be
+  garbled); the `User-Agent` reports the real package version (it said 1.6.0).
+
 ## 1.7.2 — 2026-12-07
 
 **Changed**

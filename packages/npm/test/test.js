@@ -96,6 +96,35 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
   await test('setPaymentLinkStatus: PATCH', async () => { await client.setPaymentLinkStatus('l1', 'disabled'); const c = calls.pop(); assert.strictEqual(c.method, 'PATCH'); assert.deepStrictEqual(c.b, { status: 'disabled' }); });
   await test('deletePaymentLink: DELETE', async () => { await client.deletePaymentLink('l1'); assert.strictEqual(calls.pop().method, 'DELETE'); });
   await test('createPayment: validates params', () => assert.rejects(client.createPayment({}), /orderId is required/));
+  await test('createPayment: metadata is sent as given', async () => {
+    const metadata = { source: 'gembaticket', partnerRef: 'P-7K2M9Q', partnerFeePercent: '5.00', partnerFeeAmount: '2.50', eventId: 'evt-1', ticketCount: 2, vip: true };
+    await client.createPayment({ orderId: 'O-M', amount: 50, currency: 'EUR', metadata }); const c = calls.pop();
+    assert.deepStrictEqual(c.b.metadata, metadata);
+  });
+  await test('createPayment: no metadata → no metadata field (as before)', async () => {
+    await client.createPayment({ orderId: 'O-N', amount: 5 }); assert.strictEqual('metadata' in calls.pop().b, false);
+    await client.createPayment({ orderId: 'O-N', amount: 5, metadata: {} }); assert.strictEqual('metadata' in calls.pop().b, false);
+  });
+  await test('createPayment: invalid metadata rejected before any request', async () => {
+    const before = calls.length;
+    for (const metadata of ['x', ['a'], { a: { b: 1 } }, { 'a-b': '1' }, { orderId: 'X' }, { a: NaN }, { a: 'x'.repeat(501) }, { a: 'line\nbreak' },
+      Object.fromEntries(Array.from({ length: 21 }, (_, i) => ['k' + i, 'v'])), Object.fromEntries(Array.from({ length: 10 }, (_, i) => ['k' + i, 'v'.repeat(450)]))]) {
+      await assert.rejects(client.createPayment({ orderId: 'O-B', amount: 5, metadata }), (e) => e.code === 'invalid_metadata', JSON.stringify(metadata).slice(0, 40));
+    }
+    assert.strictEqual(calls.length, before);
+  });
+  await test('getPartnerStatement: GET with month + partnerRef, returns the statement', async () => {
+    const orig = client._request;
+    client._request = async (m, p) => { calls.push({ method: m, path: p }); return { success: true, statement: { month: '2026-12', partners: [] } }; };
+    try {
+      const st = await client.getPartnerStatement({ month: '2026-12', partnerRef: 'P 1' });
+      const c = calls.pop(); assert.strictEqual(c.method, 'GET'); assert.strictEqual(c.path, '/api/merchant/partner-statements?month=2026-12&partnerRef=P+1');
+      assert.strictEqual(st.month, '2026-12');
+      await assert.rejects(client.getPartnerStatement({ month: '2026-13' }), /YYYY-MM/);
+      await assert.rejects(client.downloadPartnerStatement({ month: '2026-12', format: 'xlsx' }), /format/);
+      await assert.rejects(client.downloadPartnerStatement({ month: '2026-12', lang: 'de' }), /lang/);
+    } finally { client._request = orig; }
+  });
   await test('createPayment: expiresInMinutes is sent as given', async () => {
     await client.createPayment({ orderId: 'O-3', amount: 5, currency: 'EUR', expiresInMinutes: 30 }); const c = calls.pop();
     assert.strictEqual(c.b.expiresInMinutes, 30);
@@ -189,6 +218,29 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
     await test('success: JSON body resolved', async () => {
       fakeHttps(201, JSON.stringify({ success: true, orderId: 'x', paymentUrl: 'https://payment.gembapay.com/checkout/t' }));
       const r = await raw.createPayment({ orderId: 'x', amount: 1 }); assert.strictEqual(r.paymentUrl, 'https://payment.gembapay.com/checkout/t');
+    });
+    await test('downloadPartnerStatement: binary body returned as a Buffer, byte for byte', async () => {
+      const pdf = Buffer.concat([Buffer.from('%PDF-1.3\n'), Buffer.from([0xe2, 0x80, 0xa6, 0xff, 0x00, 0x9c])]);
+      https.request = (opts, cb) => {
+        const req = new EventEmitter(); req.write = () => {}; req.setTimeout = () => {}; req.destroy = () => {};
+        req.end = () => { const res = new EventEmitter(); res.statusCode = 200; cb(res); res.emit('data', pdf.subarray(0, 10)); res.emit('data', pdf.subarray(10)); res.emit('end'); };
+        req.opts = opts; return req;
+      };
+      const out = await raw.downloadPartnerStatement({ month: '2026-12', format: 'pdf' });
+      assert.ok(Buffer.isBuffer(out)); assert.ok(out.equals(pdf));
+    });
+    await test('downloadPartnerStatement: an error is still a GembaPayError', async () => {
+      fakeHttps(400, JSON.stringify({ error: 'month must be YYYY-MM (2020-2100)' }));
+      await assert.rejects(raw.downloadPartnerStatement({ month: '2019-12', format: 'csv' }), (e) => e.statusCode === 400 && /month/.test(e.message));
+    });
+    await test('JSON split across chunks inside a multi-byte character still parses', async () => {
+      const b = Buffer.from(JSON.stringify({ success: true, orderId: 'Ü-€', paymentUrl: 'u' }));
+      https.request = (opts, cb) => {
+        const req = new EventEmitter(); req.write = () => {}; req.setTimeout = () => {}; req.destroy = () => {};
+        req.end = () => { const res = new EventEmitter(); res.statusCode = 201; cb(res); for (const byte of b) res.emit('data', Buffer.from([byte])); res.emit('end'); };
+        return req;
+      };
+      const r = await raw.createPayment({ orderId: 'x', amount: 1 }); assert.strictEqual(r.orderId, 'Ü-€');
     });
   } finally { https.request = realRequest; }
 

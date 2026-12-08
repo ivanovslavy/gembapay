@@ -1,5 +1,11 @@
 # Changelog — `gembapay` (npm)
 
+## 1.8.1 — 2026-12-08
+
+**Changed**
+- Types: `PaymentCompletedEvent.payment.id` — GembaPay's id of the payment. The `payment.completed` webhook now carries
+  it for card and PayPal payments too (crypto always did). No code change in the client; deduplicate by `eventId` as before.
+
 ## 1.8.0 — 2026-12-07
 
 **Added**

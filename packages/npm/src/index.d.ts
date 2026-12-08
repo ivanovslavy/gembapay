@@ -114,6 +114,8 @@ declare module 'gembapay' {
   export interface PaymentCompletedEvent extends WebhookEnvelope {
     event: 'payment.completed';
     payment: {
+      /** GembaPay's id of this payment — on every rail (card, PayPal, crypto) since 2026-12-08; before that crypto only */
+      id: string;
       orderId: string;
       amount: number;
       currency: string;

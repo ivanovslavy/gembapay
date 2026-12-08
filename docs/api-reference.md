@@ -389,7 +389,7 @@ Base path `https://api.gembapay.com/api/v1`, API key. Rules for every `/api/v1` 
   response** with header `Idempotent-Replayed: true`; the same key with another body answers
   `422 idempotency_key_reused`; while the first request is still running, `409 idempotency_in_progress`.
   A `5xx` is not stored, so it can be retried with the same key. Keys are kept 24 h.
-- **60 requests per minute per API key** (`429 { "code": "rate_limited" }`), on top of the per-IP limit.
+- **60 requests per minute per API key** (`429 { "code": "rate_limited" }`), on top of the general per-key limit (see [Rate limits](#rate-limits)).
 - **Errors** are `{ "error": "<message>", "code": "<machine code>" }`.
 
 ### Create a refund
@@ -886,7 +886,7 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 | `409` | `Order ID already exists`; `already_refunded`, `not_refundable`; `idempotency_in_progress`; `link_unavailable:<reason>`. |
 | `410` | `PAYMENT_EXPIRED` — the payment request is past `expiresAt` (checkout endpoints). |
 | `422` | `idempotency_key_reused`. |
-| `429` | Rate limit. The per-IP limiter answers with **plain text** (`Too many requests from this IP, please try again later.`); `/api/v1` answers JSON with `code: "rate_limited"`. |
+| `429` | Rate limit. The per-IP limiter answers with **plain text** (`Too many requests from this IP, please try again later.`); the per-API-key limiters answer JSON with `code: "rate_limited"`. |
 | `500` | Server error (`Failed to create payment request` with `details`). Safe to retry a payment request with the same `orderId` only after checking it does not exist (`payment-status` → `404`). |
 | `502` | `provider_error` — Stripe/PayPal refused a refund. |
 
@@ -896,10 +896,14 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 
 | Scope | Limit |
 |-------|-------|
-| Every `/api/*` request | 100 per minute **per client IP** |
+| `/api/*` request with a **valid API key** (`Authorization: Bearer gembapay_…`) | 3000 per minute **per API key** — not per IP, so a platform that calls from one server for many merchants is not throttled by its address |
+| Every other `/api/*` request (no key, an invalid key, dashboard sessions) | 100 per minute **per client IP** |
 | `/api/v1/*` (refunds, payment links) | additionally 60 per minute **per API key** |
 
-Responses carry the standard headers (IETF draft):
+The bucket only decides how a request is counted; the key is still fully checked by the endpoint
+(revoked, disabled or expired keys are refused). An invalid key is counted per IP.
+
+Responses carry the standard headers (IETF draft). Example for a request without an API key:
 
 ```
 RateLimit-Policy: 100;w=60

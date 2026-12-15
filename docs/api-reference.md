@@ -102,9 +102,11 @@ Live: gembapay_live_<48 hex characters>
 |------------|--------|
 | `refunds:write` | `POST /api/v1/refunds` |
 | `payment_links:write` | `POST`, `PATCH`, `DELETE /api/v1/payment-links…` |
+| `subscriptions:write` | `POST /api/subscriptions` (create a plan), `POST /api/subscriptions/plan/:token/subscribe`, `POST /api/subscriptions/plan/:token/reprice`, `POST /api/subscriptions/subscribers/:id/cancel` (since 2026-12-15) |
 | `subscriptions:change_plan` | `POST /api/subscriptions/subscribers/:id/change-plan` and `…/change-plan/cancel` |
 
-Creating a payment request, reading orders, and the other subscription calls need no permission.
+Creating a payment request, reading orders and listing plans need no permission. The dashboard login
+needs none of these permissions.
 
 ### Dashboard JWT
 
@@ -245,7 +247,7 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 | Place | What you see |
 |-------|--------------|
 | GembaPay | Stored with the payment request. Returned by [`GET /api/merchant/payment/:orderId`](#order-detail) and on every payment and dispute **webhook** as `payment.metadata` ([webhooks.md](webhooks.md#payment-metadata)). Shown in the dashboard on the transaction and as a column of the transactions CSV. **Never** returned by the public checkout endpoints. |
-| Stripe (card, Apple Pay, Google Pay, Link) | In the **metadata** of the Checkout Session and the PaymentIntent in your Stripe account. GembaPay's own keys (`orderId`, …) are kept next to yours. |
+| Stripe (card, Apple Pay, Google Pay, Link, Revolut Pay) | In the **metadata** of the Checkout Session and the PaymentIntent in your Stripe account. GembaPay's own keys (`orderId`, …) are kept next to yours. |
 | PayPal | In the order's **`custom_id`** (max. 127 characters): `<orderId>\|partnerRef=<value>` when you send `partnerRef`, otherwise `<orderId>\|key=value;key=value` with as many whole pairs as fit. Only values made of `A–Z a–z 0–9 . _ : -` are carried; when nothing fits, `custom_id` is just the `orderId` (as before). |
 | Crypto (where enabled for your account) | Stays in GembaPay only — nothing is written on-chain. |
 
@@ -363,8 +365,8 @@ query string of `paymentUrl`.
   `currencyOriginal`.
 - `payment` is `null` until the order is paid. `payment.txHash` is the provider's payment id
   (Stripe PaymentIntent `pi_…`, or the PayPal capture id); `blockNumber` is `"0"` for card and PayPal.
-- `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, or `null` (PayPal, or a payment
-  recorded before 2026-10-21).
+- `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, `card_present` (Tap to Pay with a
+  contactless card), or `null` (PayPal, or a payment recorded before 2026-10-21).
 - `metadata`: the [metadata](#metadata) you sent with the request (string values). For a payment-link
   checkout (no metadata of yours) it holds the link's checkout data (`customerName`, `phone`, `note`).
 - `customerEmail` is filled only for payment-link checkouts (the API does not take it).
@@ -597,11 +599,11 @@ billed by GembaPay's own engine on the customer's saved PayPal. Each cycle sends
 
 | Endpoint | API key | Dashboard JWT |
 |----------|:-------:|:-------------:|
-| `POST /api/subscriptions` — create a plan | ✓ | ✓ |
+| `POST /api/subscriptions` — create a plan | ✓ with `subscriptions:write` | ✓ |
 | `GET /api/subscriptions` — list plans | ✓ (own mode) | ✓ |
-| `POST /api/subscriptions/plan/:token/subscribe` — start a subscription | ✓ | ✓ |
-| `POST /api/subscriptions/plan/:token/reprice` — change a plan's price | ✓ | ✓ |
-| `POST /api/subscriptions/subscribers/:id/cancel` — cancel at period end | ✓ | ✓ |
+| `POST /api/subscriptions/plan/:token/subscribe` — start a subscription | ✓ with `subscriptions:write` | ✓ |
+| `POST /api/subscriptions/plan/:token/reprice` — change a plan's price | ✓ with `subscriptions:write` | ✓ |
+| `POST /api/subscriptions/subscribers/:id/cancel` — cancel at period end | ✓ with `subscriptions:write` | ✓ |
 | `POST /api/subscriptions/subscribers/:id/change-plan` (+ `/cancel`) | ✓ with `subscriptions:change_plan` | ✓ |
 | `GET /api/subscriptions/:id` — one plan | ✗ (401) | ✓ |
 | `PATCH /api/subscriptions/:id` — archive / re-activate a plan | ✗ (401) | ✓ |
@@ -610,11 +612,12 @@ billed by GembaPay's own engine on the customer's saved PayPal. Each cycle sends
 
 With an API key the **key decides the mode**: a test key creates, lists, subscribes, re-prices and
 cancels only test plans/subscriptions; one of the other mode answers `404`. The subscription
-endpoints have no `Idempotency-Key` requirement except `change-plan`.
+endpoints have no `Idempotency-Key` requirement except `change-plan`. A key without the required
+permission answers `403 { "code": "missing_scope" }` (API Keys → Permissions in the dashboard).
 
 ### Create a plan
 
-`POST /api/subscriptions`
+`POST /api/subscriptions` — API key with `subscriptions:write` (or the dashboard).
 
 ```json
 {
@@ -676,7 +679,7 @@ newest first.
 
 ### Start a subscription from your server
 
-`POST /api/subscriptions/plan/:token/subscribe` — for your own plans only (`404` otherwise).
+`POST /api/subscriptions/plan/:token/subscribe` — API key with `subscriptions:write` (or the dashboard); for your own plans only (`404` otherwise).
 
 ```json
 { "email": "jane@example.com", "method": "stripe", "firstChargeDiscount": { "percent": 20 } }
@@ -695,7 +698,7 @@ customer to `url`; the subscription becomes active after they authorise it
 
 ### Re-price a plan
 
-`POST /api/subscriptions/plan/:token/reprice` `{ "amount": 34.99 }` → creates a new Stripe price and
+`POST /api/subscriptions/plan/:token/reprice` `{ "amount": 34.99 }` — API key with `subscriptions:write` (or the dashboard) → creates a new Stripe price and
 moves every active Stripe subscription to it **without proration** (from each subscriber's next
 renewal). PayPal subscriptions billed by GembaPay pay the plan's current price at their next cycle.
 
@@ -707,7 +710,7 @@ A plan that has no Stripe price yet (nobody subscribed by card) answers `400`.
 
 ### Cancel a subscriber
 
-`POST /api/subscriptions/subscribers/:id/cancel` → `{ "id": "<subscription id>", "cancelAtPeriodEnd": true }`.
+`POST /api/subscriptions/subscribers/:id/cancel` — API key with `subscriptions:write` (or the dashboard) → `{ "id": "<subscription id>", "cancelAtPeriodEnd": true }`.
 The subscription stays active until the end of the paid period, then `subscription.canceled` is sent.
 No refund is made for the current period. Subscription ids come from the `subscription.*` webhooks
 (`subscriptionId`).

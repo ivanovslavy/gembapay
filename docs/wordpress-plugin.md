@@ -7,11 +7,11 @@
 ## Overview
 
 **Plugin:** Ivanov Payment Gateway with GembaPay — slug `ivanov-payment-gateway-with-gembapay`
-**Version:** 1.6.0 · WordPress 6.0+ (tested up to 7.1) · WooCommerce 7.0+ (tested up to 11.2) · PHP 8.0+
+**Version:** 1.6.2 · WordPress 6.0+ (tested up to 7.1) · WooCommerce 7.0+ (tested up to 11.2) · PHP 8.0+
 **Download:** [WordPress.org plugin directory](https://wordpress.org/plugins/ivanov-payment-gateway-with-gembapay/) or
 [gembapay.com/ivanov-payment-gateway-with-gembapay.zip](https://gembapay.com/ivanov-payment-gateway-with-gembapay.zip)
 
-> **Version note.** This page describes version **1.6.0** — the ZIP above and the source in
+> **Version note.** This page describes version **1.6.2** — the ZIP above and the source in
 > [`packages/woocommerce/`](../packages/woocommerce/). The WordPress.org directory can lag behind:
 > check the version it shows. Versions before 1.3.0 verify only the legacy signature and cannot
 > refund from WooCommerce; versions before 1.4.0 have a single API key field (no test/live switch).

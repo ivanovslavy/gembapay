@@ -49,7 +49,8 @@ account**. Gemba EOOD never holds, controls, or has access to merchant or custom
 
 - Stripe — credit and debit cards, Apple Pay, Google Pay, Link, Revolut Pay
 - **Tap to Pay on Android** — accept contactless cards, Google Pay and Apple Pay in person on the merchant's own
-  Android phone: no card terminal to buy or rent, the same fee as an online card payment ([guide](docs/tap-to-pay.md))
+  Android phone (Android 13+, NFC): no card terminal to buy or rent, no monthly fee, the same GembaPay fee as an online
+  card payment (1% + €0.20; Stripe's card fee is separate); a fiscal receipt is still required ([guide](docs/tap-to-pay.md))
 - PayPal — PayPal balance, linked bank, Pay Later
 - Recurring subscriptions — cards billed by Stripe Billing, PayPal billed by GembaPay from the customer's saved PayPal; the platform fee is taken at source on every cycle
 

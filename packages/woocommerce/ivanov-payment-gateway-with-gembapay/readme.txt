@@ -1,6 +1,6 @@
 === Ivanov Payment Gateway with GembaPay ===
 Contributors: gembapay
-Tags: woocommerce, payment gateway, apple pay, google pay, paypal
+Tags: woocommerce, payment gateway, apple pay, google pay, revolut pay
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
@@ -141,6 +141,7 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 == Changelog ==
 
 = 1.6.2 =
+* Texts: Revolut Pay in the default title/description and the settings; the webhook secret hint points to Payment Settings → Webhook Settings.
 * Fix: when a customer retried the payment, the expiry of an earlier, unpaid attempt cancelled the order although the customer was still paying through the new attempt. Only the current attempt's expiry cancels the order now; an older one only adds a note.
 
 = 1.6.1 =

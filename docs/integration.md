@@ -177,8 +177,10 @@ card-only. The method is reported as `revolut_pay`.
 1. Go to **API Keys** and create a key — **Test** (`gembapay_test_…`) or **Live** (`gembapay_live_…`).
 2. Copy and store it securely (it is shown only once). Keep it on your server — never in a browser
    or mobile app.
-3. If you will refund or create payment links from code, give the key the `refunds:write` /
-   `payment_links:write` permission (API Keys → Permissions).
+3. If you will refund, create payment links or manage subscriptions from code, give the key the
+   matching permission (API Keys → Permissions): `refunds:write`, `payment_links:write`,
+   `subscriptions:write` (create a plan, start a subscription, re-price a plan, cancel a subscriber) or
+   `subscriptions:change_plan` (change a subscriber's plan).
 
 ### Step 4: Set Up Webhooks
 
@@ -243,9 +245,9 @@ The platform fee is taken at source on every cycle — Stripe's application fee,
 
 ### Create a Plan
 
-Plans are created on the **Subscriptions** page of the merchant dashboard or **programmatically via the API** — `POST /api/subscriptions` with your merchant API key. Provide the plan **name** (e.g. Basic, Pro, Ultimate), **price** and **currency**, **billing interval** (every N days, weeks, months or years), the methods to accept (**Stripe**, **PayPal**, or both), and optional free **trial days**. The response includes the plan’s hosted **subscribe link** and an **embeddable button**. See [Create a Plan](api-reference.md#create-a-plan) for the full request and response.
+Plans are created on the **Subscriptions** page of the merchant dashboard or **programmatically via the API** — `POST /api/subscriptions` with your merchant API key (the key needs the `subscriptions:write` permission). Provide the plan **name** (e.g. Basic, Pro, Ultimate), **price** and **currency**, **billing interval** (every N days, weeks, months or years), the methods to accept (**Stripe**, **PayPal**, or both), and optional free **trial days**. The response includes the plan’s hosted **subscribe link** and an **embeddable button**. See [Create a Plan](api-reference.md#create-a-plan) for the full request and response.
 
-Pass an `externalRef` to make creation **idempotent** — re-running your provisioning code returns the existing plan instead of creating a duplicate. With an API key you can create and list plans, start subscriptions, re-price plans, cancel and move subscribers; archiving a plan and the subscriber list / metrics are in the dashboard (see the [table](api-reference.md#what-works-with-an-api-key)).
+Pass an `externalRef` to make creation **idempotent** — re-running your provisioning code returns the existing plan instead of creating a duplicate. With an API key you can create and list plans, start subscriptions, re-price plans, cancel and move subscribers (writing needs `subscriptions:write`, moving a subscriber `subscriptions:change_plan`); archiving a plan and the subscriber list / metrics are in the dashboard (see the [table](api-reference.md#what-works-with-an-api-key)).
 
 ### Share or Embed
 

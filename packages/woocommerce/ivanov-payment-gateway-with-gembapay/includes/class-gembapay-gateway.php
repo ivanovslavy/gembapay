@@ -61,7 +61,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 		$this->icon               = GEMBAPAY_PLUGIN_URL . 'assets/images/gembapay-logo.png';
 		$this->has_fields         = false;
 		$this->method_title       = __( 'GembaPay', 'ivanov-payment-gateway-with-gembapay' );
-		$this->method_description = __( 'Accept cards (incl. Apple Pay and Google Pay) and PayPal with the GembaPay checkout. Refunds can be made from the order screen.', 'ivanov-payment-gateway-with-gembapay' );
+		$this->method_description = __( 'Accept cards (incl. Apple Pay and Google Pay), Revolut Pay and PayPal with the GembaPay checkout. Refunds can be made from the order screen.', 'ivanov-payment-gateway-with-gembapay' );
 		$this->supports           = array(
 			'products',
 			'refunds',
@@ -110,14 +110,14 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 				'title'       => __( 'Title', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'text',
 				'description' => __( 'Payment method title shown to customers.', 'ivanov-payment-gateway-with-gembapay' ),
-				'default'     => __( 'Card, Apple Pay, Google Pay & PayPal', 'ivanov-payment-gateway-with-gembapay' ),
+				'default'     => __( 'Card, Apple Pay, Google Pay, Revolut Pay & PayPal', 'ivanov-payment-gateway-with-gembapay' ),
 				'desc_tip'    => true,
 			),
 			'description'     => array(
 				'title'       => __( 'Description', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'textarea',
 				'description' => __( 'Payment method description shown to customers.', 'ivanov-payment-gateway-with-gembapay' ),
-				'default'     => __( 'Pay securely with your card, Apple Pay, Google Pay or PayPal.', 'ivanov-payment-gateway-with-gembapay' ),
+				'default'     => __( 'Pay securely with your card, Apple Pay, Google Pay, Revolut Pay or PayPal.', 'ivanov-payment-gateway-with-gembapay' ),
 				'desc_tip'    => true,
 			),
 			'testmode'        => array(
@@ -142,7 +142,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			'webhook_secret'  => array(
 				'title'       => __( 'Webhook secret', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'password',
-				'description' => __( 'GembaPay dashboard → Webhooks (starts with whsec_). The same secret signs test and live webhooks. After you rotate it, GembaPay keeps signing with the old one too for 24 hours — paste the new one here within that time.', 'ivanov-payment-gateway-with-gembapay' ),
+				'description' => __( 'GembaPay dashboard → Payment Settings → Webhook Settings (Generate; starts with whsec_). Choose the events on the dashboard\'s Webhooks page. The same secret signs test and live webhooks. After you rotate it, GembaPay keeps signing with the old one too for 24 hours — paste the new one here within that time.', 'ivanov-payment-gateway-with-gembapay' ),
 				'default'     => '',
 			),
 			'webhook_url'     => array(
@@ -158,7 +158,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			'payment_methods' => array(
 				'title'       => __( 'Accepted Payment Methods', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'title',
-				'description' => __( 'Cards, Apple Pay, Google Pay and Link (via Stripe), and PayPal — whatever you connected in the GembaPay dashboard. After paying, the customer sees the GembaPay confirmation page; the order is updated by the webhook and WooCommerce emails the customer.', 'ivanov-payment-gateway-with-gembapay' ),
+				'description' => __( 'Cards, Apple Pay, Google Pay, Link and Revolut Pay (via Stripe), and PayPal — whatever you connected in the GembaPay dashboard. After paying, the customer sees the GembaPay confirmation page; the order is updated by the webhook and WooCommerce emails the customer.', 'ivanov-payment-gateway-with-gembapay' ),
 			),
 			'expires_minutes' => array(
 				'title'             => __( 'Payment time limit (minutes)', 'ivanov-payment-gateway-with-gembapay' ),

@@ -5,7 +5,8 @@
 ---
 
 GembaPay Tap to Pay turns the merchant's own Android phone into a contactless card reader. The customer taps a
-contactless card, or a phone or watch with Google Pay or Apple Pay, on the back of the merchant's phone. The payment is
+contactless card, or a phone or watch with Google Pay or Apple Pay, on the back of the merchant's phone (Revolut Pay,
+offered on the online checkout, is not available in person). The payment is
 processed by **Stripe Terminal (Tap to Pay on Android)** and settles **directly into the merchant's own Stripe account**,
 like every GembaPay card payment.
 
@@ -35,9 +36,10 @@ iPhone is not supported yet. Android emulators are not supported by Stripe.
 
 **The GembaPay account:**
 
-- Test mode works for every account with a connected Stripe account.
+- A Stripe account connected through GembaPay is required. Test mode works for every account with a connected
+  Stripe account.
 - Live payments need a verified account (see [Merchant verification](../README.md#merchant-verification)); the
-  limits of the Limited mode apply to in-person payments too.
+  limits of the Limited mode apply to in-person payments too. A suspended account cannot take live payments.
 - Tap to Pay is available where Stripe offers Tap to Pay on Android for the merchant's Stripe account country.
 
 ---
@@ -62,15 +64,19 @@ Updates install over the previous version and keep the pairing.
 
 ## Connect the phone
 
-1. In the merchant dashboard open **Tap to Pay → Connect a phone**. A single-use code `XXXX-XXXX` appears; it is valid
-   for 10 minutes.
+1. In the merchant dashboard open **Tap to Pay → Connect a phone** and confirm with your current password (and the
+   two-factor code when 2FA is on). A single-use code `XXXX-XXXX` appears; it is valid for 10 minutes.
 2. Type the code in the app.
 3. Allow location access when the app asks (a Stripe requirement for card readers).
 
-The phone receives its own device key. That key can **only** take in-person payments — it cannot read or change
-anything else in the account. On the phone it is kept encrypted in the Android Keystore and is excluded from backups;
-GembaPay stores only its hash. The dashboard lists every connected phone with the time it was last used, and
-**Disconnect** revokes it at once.
+The phone receives its own device key. That key can **only** take Tap to Pay payments and read the account's
+**last 20 Tap to Pay sales** (the list in the app) — it cannot read or change anything else in the account. On the
+phone it is kept encrypted in the Android Keystore and is excluded from backups; GembaPay stores only its hash. The
+dashboard lists every connected phone with the time it was last used, and **Disconnect** revokes it at once.
+
+Because pairing needs the current password (and the two-factor code with 2FA on), a stolen dashboard session alone
+cannot connect another phone. **All** connected phones are disconnected automatically on a password reset, on
+**Sign out everywhere**, and when the account is suspended; they are then paired again from the dashboard.
 
 ---
 
@@ -106,6 +112,11 @@ bank.
 
 - Card data is read and processed only by Stripe's Tap to Pay component; neither the GembaPay app nor the GembaPay
   servers ever see the card number.
-- The app sends GembaPay the amount, the description and, when a payment fails on the phone, the Stripe error code and
-  the Stripe payment id (no card data), so that support can see what went wrong.
+- The app sends GembaPay the amount and the description of each sale. When pairing, it sends the phone's name
+  (manufacturer and model), which is shown in the dashboard.
+- When a payment fails on the phone, the app sends GembaPay the error stage, code and message, Stripe's decline code,
+  API error code and payment id when there are any, the mode (test/live), the app version and the Android version
+  (no card data), so that support can see what went wrong. The report is stored with the paired phone, so its
+  model is known from the name sent at pairing.
+- With its device key the app can read the account's last 20 Tap to Pay sales (shown in the app) and nothing else.
 - The app needs internet, NFC and location (location only while preparing the reader — a Stripe requirement).

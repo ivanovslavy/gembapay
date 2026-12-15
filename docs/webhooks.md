@@ -236,7 +236,7 @@ Every event has these top-level fields:
 |-------|------|---------|
 | `event` | string | The event type, e.g. `payment.refunded`. Same as the `X-GembaPay-Event` header. |
 | `eventId` | string | Unique per event; **your idempotency key**. Same as `X-GembaPay-Event-Id`. Re-deliveries of the same event keep the same `eventId`. |
-| `testMode` | boolean | `true` for test-mode payments (test API key, test cards, PayPal sandbox). Subscription events use `isTestMode` instead. |
+| `testMode` | boolean | `true` for test-mode payments (test API key, test cards, PayPal sandbox). Subscription events carry it too (since 2026-12-15), next to `isTestMode`. |
 | `timestamp` | string (ISO 8601) | When GembaPay created the event. |
 | `test` | boolean | Only on events sent with the dashboard **Send test** button. Their order ids start with `TEST-WEBHOOK-`. Never act on them. |
 
@@ -249,6 +249,7 @@ Every event has these top-level fields:
 | `google_pay` | A card paid through Google Pay |
 | `link` | Link by Stripe |
 | `revolut_pay` | Revolut Pay (through Stripe, one-off payments; since 2026-12-15) |
+| `card_present` | A contactless card tapped on the merchant's phone with [Tap to Pay](tap-to-pay.md) (a phone wallet tapped in person shows as `apple_pay` / `google_pay`) |
 | `null` | PayPal, or a payment recorded before 2026-10-21 |
 
 Stripe may add values over time — treat an unknown value like `card`.
@@ -503,7 +504,7 @@ their **own flat payload** — no `payment` wrapper and **no `orderId`**:
 ```json
 {
   "event": "subscription.payment",
-  "eventId": "in_1Pabc123…",
+  "eventId": "subscription.payment:in_1Pabc123…",
   "subscriptionId": "sub_local_7c1d8e2f",
   "providerSubscriptionId": "sub_1Pabc123…",
   "planId": "plan_1a2b3c",
@@ -515,6 +516,7 @@ their **own flat payload** — no `payment` wrapper and **no `orderId`**:
   "paymentMethod": "card",
   "reason": "cycle",
   "isTestMode": false,
+  "testMode": false,
   "timestamp": "2026-06-29T10:00:05.193Z"
 }
 ```
@@ -540,8 +542,14 @@ nor `subscription.payment_failed` (there is no "paused" event). Do not extend ac
 is verified; see [Integration → Modes](integration.md#step-1-register-as-a-merchant).
 
 `paymentMethod` on `subscription.payment` is `card` / `apple_pay` / `google_pay` / `link`, or `null`
-for PayPal. For PayPal, `eventId` is PayPal's capture id and `providerSubscriptionId` the id of the
-saved PayPal. Subscription events use `isTestMode` (not `testMode`).
+for PayPal. For PayPal, `providerSubscriptionId` is the id of the saved PayPal.
+
+**`eventId` on subscription events** is unique per event (since 2026-12-15 — before, the events of one
+subscription could share the subscription id, so a receiver that de-duplicated on `eventId` could drop
+e.g. the cancellation). When the event has a provider reference it is `"<event>:<reference>"` — e.g.
+`subscription.payment:in_…` (Stripe invoice) or `subscription.payment:<PayPal capture id>` — and stays the
+same on re-deliveries; otherwise it is `evt_<uuid>`. Subscription events carry both `isTestMode` and
+`testMode` (the same value).
 
 ---
 

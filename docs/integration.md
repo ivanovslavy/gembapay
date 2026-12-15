@@ -45,7 +45,7 @@ is approved — until then a live key answers `403` with `"code": "kyc_required"
 **Verification is automatic.** Enter the company registration number in **Dashboard → KYC** — the
 company name, address and legal representatives come from the official register (nothing to upload).
 GembaPay checks the company with Gemba Verify (GEMBA IT's verification service): the company in the
-official business register (Bulgaria, France, Norway, Czechia, Poland, Slovakia, Latvia, Estonia, Cyprus, United Kingdom — Latvia and Estonia from the registers'
+official business register (Bulgaria, France, Norway, Czechia, Poland, Slovakia, Latvia, Estonia, Cyprus, United Kingdom, Denmark — Latvia and Estonia from the registers'
 daily open-data files, Cyprus monthly; the answer states the date of the data) and the VAT number in VIES, and
 sanctions screening of the company and its representative. Then **one legal representative** verifies
 their identity — an ID document plus a live selfie at Stripe (Stripe Identity, about 2 minutes on a phone):
@@ -74,7 +74,7 @@ for a new one. Until it is approved the account stays **Limited**.
 (e.g. Bulgaria: Управител / Представляващ, an AD's executive director; France: Président / Directeur
 général / Gérant; Norway: Daglig leder / Styrets leder / Innehaver; Czechia: jednatel / člen
 představenstva; Poland: Prezes / członek zarządu; Slovakia: konateľ / člen predstavenstva; Latvia: valdes
-priekšsēdētājs / valdes loceklis; Estonia: juhatuse liige; Cyprus: director; United Kingdom: director — not the company secretary) can confirm the company — someone titled CEO who is not
+priekšsēdētājs / valdes loceklis; Estonia: juhatuse liige; Cyprus: director; United Kingdom: director — not the company secretary; Denmark: a member of the Direktion, the chair or vice-chair of the Bestyrelse, or the owner / a partner of an ENK or I/S — not an ordinary board member) can confirm the company — someone titled CEO who is not
 registered as a representative cannot. **One representative is enough**, even where the articles require
 joint representation. A decision usually takes minutes:
 

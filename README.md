@@ -47,7 +47,7 @@ account**. Gemba EOOD never holds, controls, or has access to merchant or custom
 
 **Payment Methods**
 
-- Stripe — credit and debit cards, Apple Pay, Google Pay, Link
+- Stripe — credit and debit cards, Apple Pay, Google Pay, Link, Revolut Pay
 - PayPal — PayPal balance, linked bank, Pay Later
 - Recurring subscriptions — cards billed by Stripe Billing, PayPal billed by GembaPay from the customer's saved PayPal; the platform fee is taken at source on every cycle
 

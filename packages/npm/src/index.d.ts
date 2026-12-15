@@ -100,7 +100,7 @@ declare module 'gembapay' {
   }
 
   /** Stripe may add other values over time - treat unknown ones like 'card'. */
-  export type PaymentMethod = 'card' | 'apple_pay' | 'google_pay' | 'link' | (string & {});
+  export type PaymentMethod = 'card' | 'apple_pay' | 'google_pay' | 'link' | 'revolut_pay' | (string & {});
 
   export type WebhookEventType =
     | 'payment.completed' | 'payment.refunded' | 'payment.failed' | 'payment.expired'

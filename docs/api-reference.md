@@ -7,7 +7,7 @@
 ## Overview
 
 The GembaPay API lets a merchant create payment requests, send the customer to a hosted checkout
-(card via Stripe — incl. Apple Pay, Google Pay, Link — or PayPal), learn the result by webhook or by
+(card via Stripe — incl. Apple Pay, Google Pay, Link — Revolut Pay via Stripe, or PayPal), learn the result by webhook or by
 asking the API, refund, create payment links and run subscriptions.
 
 **Base URL:** `https://api.gembapay.com`
@@ -183,7 +183,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 | `paymentUrl` | Send the customer here **as-is**. The last path segment is an unguessable access token (not your orderId). |
 | `amountUsd` | The amount in USD, decimal string. For reporting; the customer pays `amountOriginal` in `currencyOriginal`. |
 | `exchangeRate` | **Units of `currencyOriginal` per 1 USD** — `amountUsd = amountOriginal / exchangeRate` (EUR ≈ 0.91, JPY ≈ 150). `1` for USD. |
-| `allowedMethods` | Methods the checkout offers: `stripe` (card, Apple Pay, Google Pay, Link) and/or `paypal` — those connected **and** enabled in Payment Settings. Treat any other value as informational. |
+| `allowedMethods` | Methods the checkout offers: `stripe` (card, Apple Pay, Google Pay, Link, Revolut Pay) and/or `paypal` — those connected **and** enabled in Payment Settings. Treat any other value as informational. |
 | `expiresAt` | When the request stops being payable: creation + `expiresInMinutes` (default 24 h). |
 
 **Errors:** `400` `orderId and amount are required` · `Invalid amount - must be a positive number` ·
@@ -363,7 +363,7 @@ query string of `paymentUrl`.
   `currencyOriginal`.
 - `payment` is `null` until the order is paid. `payment.txHash` is the provider's payment id
   (Stripe PaymentIntent `pi_…`, or the PayPal capture id); `blockNumber` is `"0"` for card and PayPal.
-- `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, or `null` (PayPal, or a payment
+- `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, or `null` (PayPal, or a payment
   recorded before 2026-10-21).
 - `metadata`: the [metadata](#metadata) you sent with the request (string values). For a payment-link
   checkout (no metadata of yours) it holds the link's checkout data (`customerName`, `phone`, `note`).

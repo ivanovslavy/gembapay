@@ -516,6 +516,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			'apple_pay'  => 'Apple Pay',
 			'google_pay' => 'Google Pay',
 			'link'       => 'Link',
+			'revolut_pay' => 'Revolut Pay',
 		);
 		$method   = $order->get_meta( '_gembapay_payment_method' );
 		$provider = $order->get_meta( '_gembapay_provider' );

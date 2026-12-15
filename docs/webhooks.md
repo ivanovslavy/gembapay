@@ -8,8 +8,8 @@
 
 GembaPay sends a webhook (an HTTPS `POST` with a JSON body) to your server when something happens to
 a payment: it was paid, refunded, declined, it expired, or the customer disputed it. **You choose which
-events you receive** in the Merchant Dashboard → **Webhooks**. Card, Apple Pay, Google Pay, Link and
-PayPal payments all use the same format.
+events you receive** in the Merchant Dashboard → **Webhooks**. Card, Apple Pay, Google Pay, Link, Revolut Pay
+and PayPal payments all use the same format.
 
 Every webhook is **signed**. Verify the signature before you trust the content — see
 [Verifying the signature](#verifying-the-signature).
@@ -248,6 +248,7 @@ Every event has these top-level fields:
 | `apple_pay` | A card paid through Apple Pay |
 | `google_pay` | A card paid through Google Pay |
 | `link` | Link by Stripe |
+| `revolut_pay` | Revolut Pay (through Stripe, one-off payments; since 2026-12-15) |
 | `null` | PayPal, or a payment recorded before 2026-10-21 |
 
 Stripe may add values over time — treat an unknown value like `card`.
@@ -270,7 +271,7 @@ carry it.
 
 ### payment.completed
 
-**When:** a one-off payment succeeded (Stripe card / Apple Pay / Google Pay / Link, or PayPal).
+**When:** a one-off payment succeeded (Stripe card / Apple Pay / Google Pay / Link / Revolut Pay, or PayPal).
 Always on.
 
 ```json

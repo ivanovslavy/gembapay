@@ -4,19 +4,19 @@ Tags: woocommerce, payment gateway, apple pay, google pay, paypal
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Accept cards, Apple Pay, Google Pay and PayPal in WooCommerce with one GembaPay checkout. Refunds and disputes update your orders.
+Accept cards, Apple Pay, Google Pay, Revolut Pay and PayPal in WooCommerce with one GembaPay checkout. Refunds and disputes update your orders.
 
 == Description ==
 
-Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Apple Pay, Google Pay, Link and PayPal through a single, hosted checkout.
+Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Apple Pay, Google Pay, Link, Revolut Pay and PayPal through a single, hosted checkout.
 
 = Features =
 
-* **One checkout** - Cards (incl. Apple Pay, Google Pay and Link) via Stripe, and PayPal
+* **One checkout** - Cards (incl. Apple Pay, Google Pay and Link) and Revolut Pay via Stripe, and PayPal
 * **70 currencies** - Set prices in your local currency
 * **Test mode** - Separate test and live API keys; test payments use the Stripe and PayPal sandboxes
 * **Block checkout** - Works with the WooCommerce Cart and Checkout blocks and the classic checkout
@@ -24,14 +24,14 @@ Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Ap
 * **Low fees** - 1% + €0.20 for cards and PayPal
 * **Refunds from WooCommerce** - Full and partial refunds with the standard Refund button
 * **Automatic order updates** - Paid, refunded, expired and disputed payments update the order through signed webhooks
-* **Payment method on the order** - The order note, thank-you page and emails show how the customer paid (card, Apple Pay, Google Pay, PayPal)
+* **Payment method on the order** - The order note, thank-you page and emails show how the customer paid (card, Apple Pay, Google Pay, Revolut Pay, PayPal)
 * **Amount check** - A payment that does not match the order total or currency puts the order on hold instead of completing it
 
 = How It Works =
 
 1. The customer selects GembaPay at checkout
 2. The customer is redirected to the secure GembaPay checkout page
-3. The customer pays by card, Apple Pay, Google Pay or PayPal
+3. The customer pays by card, Apple Pay, Google Pay, Revolut Pay or PayPal
 4. GembaPay shows its own payment confirmation page (GembaPay does not redirect the customer back to the shop)
 5. The order is marked paid by a signed webhook and WooCommerce sends the customer the usual order email
 
@@ -85,7 +85,7 @@ Payments settle directly into your own connected Stripe or PayPal account. Gemba
 
 = What are the fees? =
 
-* Cards, Apple Pay, Google Pay: 1% + €0.20 + Stripe fees
+* Cards, Apple Pay, Google Pay, Revolut Pay: 1% + €0.20 + Stripe fees
 * PayPal: 1% + €0.20 + PayPal fees
 
 = How do refunds work? =
@@ -140,6 +140,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 
 == Changelog ==
 
+= 1.6.1 =
+* New: an order paid with Revolut Pay (offered by the GembaPay checkout since 15.12.2026) shows "Revolut Pay" as the payment method.
+
 = 1.6.0 =
 * New: every payment carries metadata — source "woocommerce", the WooCommerce order ID and order number — so a payment can be matched to its order in Stripe and PayPal as well. The GembaPay order ID is unchanged.
 * New: filter `gembapay_payment_metadata` to add your own data, e.g. an affiliate's code and commission (`partnerRef`, `partnerFeeAmount`) for the GembaPay partner statements. Invalid entries are dropped, never sent.
@@ -185,6 +188,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.6.1 =
+Orders paid with Revolut Pay show "Revolut Pay" as the payment method. No settings change.
 
 = 1.6.0 =
 Payments carry the WooCommerce order ID and number as GembaPay metadata; new filter gembapay_payment_metadata for affiliate data. No settings change.

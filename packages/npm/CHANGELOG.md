@@ -1,5 +1,11 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.1 — 2026-12-15
+
+**Changed**
+- Types: `PaymentMethod` includes `'revolut_pay'` — Revolut Pay is offered on the Stripe checkout for one-off payments
+  since 15.12.2026 and reported as `paymentMethod: 'revolut_pay'`. No code change in the client.
+
 ## 1.9.0 — 2026-12-15
 
 **Added** (crypto, GembaPay protocol V2 — **test networks only**: Sepolia, BSC testnet, Amoy)

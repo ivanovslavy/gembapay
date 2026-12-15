@@ -166,6 +166,12 @@ everyone else sees the card form. If Stripe recognises the customer as a **Link*
 Link first — the customer taps **Pay without Link** to use Apple Pay or Google Pay instead.
 Your dashboard shows which one was used, e.g. `stripe · Google Pay`.
 
+**Revolut Pay** (since 2026-12-15) is offered on the Stripe checkout next to the card for one-off payments —
+also nothing to set up: GembaPay switches it on for your Stripe account. The customer picks *Revolut Pay*,
+confirms in the Revolut app and the money settles to you like a card payment (same fee). It appears only for
+currencies Revolut Pay supports (EUR among them); otherwise the checkout shows the card alone. Subscriptions stay
+card-only. The method is reported as `revolut_pay`.
+
 ### Step 3: Generate API Keys
 
 1. Go to **API Keys** and create a key — **Test** (`gembapay_test_…`) or **Live** (`gembapay_live_…`).

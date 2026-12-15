@@ -48,6 +48,8 @@ account**. Gemba EOOD never holds, controls, or has access to merchant or custom
 **Payment Methods**
 
 - Stripe — credit and debit cards, Apple Pay, Google Pay, Link, Revolut Pay
+- **Tap to Pay on Android** — accept contactless cards, Google Pay and Apple Pay in person on the merchant's own
+  Android phone: no card terminal to buy or rent, the same fee as an online card payment ([guide](docs/tap-to-pay.md))
 - PayPal — PayPal balance, linked bank, Pay Later
 - Recurring subscriptions — cards billed by Stripe Billing, PayPal billed by GembaPay from the customer's saved PayPal; the platform fee is taken at source on every cycle
 
@@ -132,6 +134,7 @@ reporting at the rate of the moment the payment request is created.
 | Method            | GembaPay fee | Provider fee                     |
 | ----------------- | ------------ | -------------------------------- |
 | Cards via Stripe  | 1% + €0.20   | charged separately by Stripe     |
+| Tap to Pay (in person, Android) | 1% + €0.20 | charged separately by Stripe |
 | PayPal            | 1% + €0.20   | charged separately by PayPal     |
 
 The fee is set in EUR; for a payment in another currency it is converted to that currency at the
@@ -192,6 +195,7 @@ Details: [integration guide](docs/integration.md).
 | Node.js SDK — npm package [`gembapay`](https://www.npmjs.com/package/gembapay) | [`packages/npm/`](packages/npm/) |
 | PHP SDK — Composer package [`gembapay/gembapay-php`](https://packagist.org/packages/gembapay/gembapay-php) | Packagist |
 | WooCommerce plugin                            | [`packages/woocommerce/`](packages/woocommerce/) |
+| GembaPay Tap — Android app for Tap to Pay     | [Releases](https://github.com/ivanovslavy/gembapay/releases) (tag `tap-android-v…`) · [guide](docs/tap-to-pay.md) |
 
 ---
 
@@ -205,6 +209,7 @@ Details: [integration guide](docs/integration.md).
 | [`docs/webhooks.md`](docs/webhooks.md)      | Webhook events and signature verification |
 | [`docs/partner-statements.md`](docs/partner-statements.md) | Partner statements (metadata.partnerRef, commission, CSV/PDF) |
 | [`docs/wordpress-plugin.md`](docs/wordpress-plugin.md) | WooCommerce plugin guide      |
+| [`docs/tap-to-pay.md`](docs/tap-to-pay.md) | Tap to Pay — in-person card payments on an Android phone |
 
 Developer resources (SDKs, plugin): https://gembapay.com/developers. The API
 documentation is also published at https://gembapay.com/docs.

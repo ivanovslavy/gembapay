@@ -18,6 +18,7 @@
 | Document | Description |
 |----------|-------------|
 | [WordPress Plugin](wordpress-plugin.md) | WooCommerce installation and configuration |
+| [Tap to Pay](tap-to-pay.md) | In-person card payments on the merchant's Android phone (GembaPay Tap app) |
 | [Webhooks](webhooks.md) | Webhook events and signature verification |
 | [Partner statements](partner-statements.md) | Payments per partner (metadata.partnerRef) and month, commission, CSV/PDF |
 | [npm SDK](../packages/npm/README.md) | Node.js client (`npm install gembapay`) |

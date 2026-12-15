@@ -311,6 +311,7 @@ Always on.
 | `payment.paymentMethod` | See the table above. |
 | `payment.customerAddress` | The payer's email when the provider reports it, otherwise `stripe-customer` / `paypal-customer`. |
 | `payment.metadata` | The metadata of the payment request, or `null` — see [Payment metadata](#payment-metadata). |
+| `payment.splits` | Crypto payments with a split only (protocol V2, test networks): what the contract paid to each recipient, `[{ address, amount }]` in the token's smallest unit. Absent otherwise. |
 
 PayPal payments also carry `payment.tokenAmount` (= `amount`). There is no `customerEmail` in this
 event; fetch `GET /api/merchant/payment/:orderId` if you need the stored order.

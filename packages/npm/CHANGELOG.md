@@ -1,5 +1,16 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.0 — 2026-12-15
+
+**Added** (crypto, GembaPay protocol V2 — **test networks only**: Sepolia, BSC testnet, Amoy)
+- `createPayment({ …, splits })`: split a crypto payment between recipients by share (`[{ address, bps }]`, 1 bps =
+  0.01 %, fee + shares ≤ 100 %). Checked before the request (`invalid_splits`). Card and PayPal ignore it.
+- Payout addresses: a split pays only addresses whose holder proved them with a gas-free signature.
+  `createPayoutChallenge({ label?, expectedAddress? })` (a single-use sign link for the recipient),
+  `getPayoutTemplate()` + `registerPayoutAddress({ address, chainId, issuedAt, signature })` (a portable signature
+  collected in your own UI, usable with every merchant — for platforms), `listPayoutAddresses()`, `revokePayoutAddress(id)`.
+- Types: `SplitRecipient`, `PayoutChallenge`, `PayoutAddress`, `PayoutTemplate`.
+
 ## 1.8.1 — 2026-12-08
 
 **Changed**

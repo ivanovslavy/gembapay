@@ -101,6 +101,24 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
     await client.createPayment({ orderId: 'O-M', amount: 50, currency: 'EUR', metadata }); const c = calls.pop();
     assert.deepStrictEqual(c.b.metadata, metadata);
   });
+  await test('createPayment: splits validated and sent', async () => {
+    const A = '0x' + '1'.repeat(40), B = '0x' + '2'.repeat(40);
+    await client.createPayment({ orderId: 'O-S', amount: 5, splits: [{ address: A, bps: 500 }, { address: B, bps: 250 }] });
+    assert.deepStrictEqual(calls.pop().b.splits, [{ address: A, bps: 500 }, { address: B, bps: 250 }]);
+    for (const bad of [[{ address: A, bps: 6000 }, { address: B, bps: 4001 }], [{ address: A, bps: 1 }, { address: A.toUpperCase().replace('0X', '0x'), bps: 1 }], [{ address: '0x12', bps: 1 }], [{ address: A, bps: 0 }], 'x'])
+      await assert.rejects(client.createPayment({ orderId: 'O-S', amount: 5, splits: bad }), (e) => e.code === 'invalid_splits');
+    await client.createPayment({ orderId: 'O-S', amount: 5, splits: [] }); assert.strictEqual('splits' in calls.pop().b, false);
+  });
+  await test('payout addresses: challenge, template, register, list, revoke', async () => {
+    await client.createPayoutChallenge({ label: 'Partner A' }); let c = calls.pop();
+    assert.strictEqual(c.path, '/api/v1/payout-addresses/challenges'); assert.match(c.headers['Idempotency-Key'], /^[0-9a-f-]{36}$/);
+    await client.getPayoutTemplate(); assert.strictEqual(calls.pop().path, '/api/v1/payout-addresses/portable-template');
+    await client.registerPayoutAddress({ address: '0x' + '1'.repeat(40), chainId: 11155111, issuedAt: 1, signature: '0xab' }, { idempotencyKey: 'k-1' }); c = calls.pop();
+    assert.strictEqual(c.path, '/api/v1/payout-addresses'); assert.strictEqual(c.headers['Idempotency-Key'], 'k-1');
+    await assert.rejects(client.registerPayoutAddress({ address: '0x1' }), (e) => e.code === 'missing_param');
+    await client.listPayoutAddresses({ includeRevoked: true }); assert.strictEqual(calls.pop().path, '/api/v1/payout-addresses?includeRevoked=true');
+    await client.revokePayoutAddress('a/b'); c = calls.pop(); assert.strictEqual(c.method, 'DELETE'); assert.strictEqual(c.path, '/api/v1/payout-addresses/a%2Fb');
+  });
   await test('createPayment: no metadata → no metadata field (as before)', async () => {
     await client.createPayment({ orderId: 'O-N', amount: 5 }); assert.strictEqual('metadata' in calls.pop().b, false);
     await client.createPayment({ orderId: 'O-N', amount: 5, metadata: {} }); assert.strictEqual('metadata' in calls.pop().b, false);

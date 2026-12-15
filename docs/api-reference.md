@@ -149,6 +149,7 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 | `description` | string | no | Shown on the checkout. Default `Payment for <orderId>`. |
 | `expiresInMinutes` | integer | no | How long the request can be paid, **5 … 1440** minutes. Default `1440` (24 hours). |
 | `metadata` | object | no | Your own key/value data (e.g. a partner/affiliate reference) — stored with the order, sent to Stripe and PayPal, returned by the API and in webhooks, never shown to the customer. See [Metadata](#metadata). |
+| `splits` | array | no | Crypto only, **test networks only**: `[{ address, bps }]` — split the payment between recipients that have proven their address. See [Splits and payout addresses](#splits-and-payout-addresses-crypto-test-networks). |
 
 No other fields are read: there is **no** `customerEmail` or `returnUrl`/`successUrl`/`cancelUrl` parameter.
 By default a payment request **expires 24 hours** after creation — see [Expiry](#expiry).
@@ -187,7 +188,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 
 **Errors:** `400` `orderId and amount are required` · `Invalid amount - must be a positive number` ·
 `amount exceeds the maximum allowed (1,000,000)` · whole-unit currency message · `Currency conversion failed`
-(with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA`; `409 Order ID already exists`;
+(with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA` · `INVALID_SPLITS` · `SPLIT_RECIPIENT_NOT_VERIFIED` · `SPLITS_UNAVAILABLE`; `409 Order ID already exists`;
 `401`/`403` see [Authentication](#authentication-and-modes).
 
 ### Expiry
@@ -257,6 +258,40 @@ GembaTicket, for example, sends `source=gembaticket`, `partnerRef`, `partnerFeeP
 (the commission of the whole order), `eventId` and `ticketCount`.
 
 ---
+
+### Splits and payout addresses (crypto, test networks)
+
+> **Test networks only.** GembaPay protocol V2 runs on **Sepolia, BSC testnet and Amoy** (Amoy: stablecoins only), with a
+> test key and where cryptocurrency is enabled for your account. It is not on any mainnet; live crypto payments stay off.
+
+A crypto payment can be split between several recipients in the same on-chain transaction. Send `splits` with the
+payment request:
+
+```json
+{ "orderId": "ORDER-7", "amount": 20, "currency": "EUR",
+  "splits": [ { "address": "0x4f85F72Ec3439d5b0De431c1E06acf8a8A453635", "bps": 600 } ] }
+```
+
+- `bps` = share in basis points (1 bps = 0.01 %), a whole number 1 … 10000; at most 20 recipients, each once; the
+  GembaPay fee plus all shares ≤ 100 %. The rest goes to your own payout wallet. Card and PayPal ignore `splits`.
+- **Every recipient must have proven its address** (except your own linked wallet) — otherwise
+  `400 {"code":"SPLIT_RECIPIENT_NOT_VERIFIED"}`, also at checkout if the proof was revoked in the meantime.
+  `INVALID_SPLITS` = malformed; `SPLITS_UNAVAILABLE` = not a V2 network.
+- What was paid is in `payment.splits` (`[{ address, amount }]`, amounts in the token's smallest unit) on the
+  `payment.completed` webhook.
+
+**Proving a payout address** — a gas-free signature by the recipient's own wallet (EIP-712; a contract wallet such as
+Safe through EIP-1271, valid on the network it signed on only). An ordinary wallet's proof is valid on every network.
+
+| | Endpoint (API key) | |
+|---|---|---|
+| Sign link | `POST /api/v1/payout-addresses/challenges` `{ label?, expectedAddress? }` + `Idempotency-Key` | → `{ id, token, signUrl, expiresAt }`. Single use, 7 days. Send `signUrl` (`https://payment.gembapay.com/payout-proof/<token>`) to the recipient: they connect their wallet and sign. |
+| Portable proof | `GET /api/v1/payout-addresses/portable-template`, then `POST /api/v1/payout-addresses` `{ address, chainId, issuedAt, signature, label? }` + `Idempotency-Key` | For platforms: the recipient signs ONE statement that names no merchant (`PayoutWallet { wallet, statement, issuedAt }`, domain `GembaPay` / `1` / `chainId`) in your own UI; you register that signature with each merchant account you use. Valid one year from `issuedAt`. |
+| List | `GET /api/v1/payout-addresses` (`?includeRevoked=true`) | `{ data: [{ id, address, chainId (null = every network), kind: "eoa" \| "contract", label, verifiedAt, revokedAt }] }` |
+| Revoke | `DELETE /api/v1/payout-addresses/:id` | Splits to that address are refused from now on. |
+
+Errors: `bad_signature` (not that wallet's signature), `address_mismatch` (a pinned link used by another wallet),
+`proof_expired` (portable signature older than a year), `410` used/expired sign link, `403 crypto_not_enabled`.
 
 ## Checkout, redirect and what happens after payment
 

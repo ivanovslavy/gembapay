@@ -21,6 +21,22 @@ class GembaPayError extends Error {
 // Metadata rules — the same as the API (docs/api-reference.md#metadata); checked here so a mistake fails fast.
 const METADATA_RESERVED = ['orderId', 'merchantId', 'merchantEmail', 'feeRate', 'fixedFeeEur', 'feeInEur',
   'feeInPaymentCurrency', 'paymentCurrency', 'paymentAmount', 'gembapayRefundId', '__proto__', 'constructor', 'prototype'];
+// Split rules — the same as the API (docs/api-reference.md#splits)
+function splitsProblem(list) {
+  if (!Array.isArray(list)) return 'splits must be an array of { address, bps }';
+  if (list.length > 20) return 'at most 20 split recipients';
+  const seen = new Set(); let sum = 0;
+  for (const [i, x] of list.entries()) {
+    if (!x || typeof x !== 'object') return `splits[${i}]: { address, bps } expected`;
+    if (typeof x.address !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(x.address) || /^0x0{40}$/i.test(x.address)) return `splits[${i}].address is not a valid address`;
+    if (seen.has(x.address.toLowerCase())) return `splits[${i}].address appears twice`;
+    seen.add(x.address.toLowerCase());
+    if (!Number.isInteger(x.bps) || x.bps < 1 || x.bps > 10000) return `splits[${i}].bps must be a whole number from 1 to 10000`;
+    sum += x.bps;
+  }
+  return sum > 10000 ? 'splits exceed 100 % of the amount' : null;
+}
+
 function metadataProblem(m) {
   if (m === null || typeof m !== 'object' || Array.isArray(m) || ![Object.prototype, null].includes(Object.getPrototypeOf(m))) {
     return 'metadata must be a plain object of key/value pairs';
@@ -86,11 +102,15 @@ class GembaPay {
    * @param {Object} [params.metadata] - Your own key/value data (since 1.8.0), e.g. { partnerRef, partnerFeeAmount }:
    *   ≤ 20 keys (A-Z a-z 0-9 _, 1-40 chars), values string ≤ 500 chars / finite number / boolean (stored as strings).
    *   Passed to Stripe (metadata) and PayPal (custom_id), returned by getPayment() and in webhooks (payment.metadata).
+   * @param {Array<{address: string, bps: number}>} [params.splits] - Crypto only, since 1.9.0: split the payment between
+   *   recipients by share (bps = basis points, 1 bps = 0.01 %; fee + shares ≤ 100 %). Every address other than your own
+   *   linked wallet must first prove itself (createPayoutChallenge / registerPayoutAddress). GembaPay protocol V2 runs on
+   *   the TEST networks only (Sepolia, BSC testnet, Amoy) — use a test key; card and PayPal ignore the split.
    * @returns {Promise<Object>} { success, orderId, paymentUrl, amountUsd, amountOriginal, currencyOriginal,
    *   exchangeRate (units of currencyOriginal per 1 USD), allowedMethods, expiresAt, metadata }.
    *   The request expires at expiresAt (24 h by default). The API has no return URL or customer email parameter.
    */
-  async createPayment({ orderId, amount, currency = 'EUR', description, expiresInMinutes, metadata } = {}) {
+  async createPayment({ orderId, amount, currency = 'EUR', description, expiresInMinutes, metadata, splits } = {}) {
     if (!orderId) throw new GembaPayError('orderId is required', null, 'missing_param');
     if (!amount || amount <= 0) throw new GembaPayError('amount must be greater than 0', null, 'invalid_param');
 
@@ -107,8 +127,59 @@ class GembaPay {
       if (problem) throw new GembaPayError(problem, null, 'invalid_metadata');
       if (Object.keys(metadata).length) body.metadata = metadata;
     }
+    if (splits !== undefined && splits !== null) {
+      const problem = splitsProblem(splits);
+      if (problem) throw new GembaPayError(problem, null, 'invalid_splits');
+      if (splits.length) body.splits = splits;
+    }
 
     return this._request('POST', '/api/merchant/payment-request', body);
+  }
+
+  // ── Payout addresses of split recipients (since 1.9.0, crypto, test networks) ──
+  // A split pays only addresses whose holder signed (gas-free EIP-712; a contract wallet via EIP-1271 on its own chain).
+
+  /**
+   * A single-use sign link (7 days) for one recipient: send them signUrl; they connect their wallet and sign.
+   * @param {Object} [params] - { label, expectedAddress } (expectedAddress pins the link to one wallet)
+   * @param {Object} [options] - { idempotencyKey }
+   * @returns {Promise<Object>} { id, token, signUrl, label, expectedAddress, expiresAt }
+   */
+  async createPayoutChallenge({ label, expectedAddress } = {}, { idempotencyKey } = {}) {
+    const body = {};
+    if (label) body.label = label;
+    if (expectedAddress) body.expectedAddress = expectedAddress;
+    return this._request('POST', '/api/v1/payout-addresses/challenges', body, { 'Idempotency-Key': idempotencyKey || crypto.randomUUID() });
+  }
+
+  /** What a recipient signs for a portable proof (one signature usable with every merchant — for platforms). */
+  async getPayoutTemplate() {
+    return this._request('GET', '/api/v1/payout-addresses/portable-template');
+  }
+
+  /**
+   * Register a recipient's portable signature (collected in your own UI from getPayoutTemplate()).
+   * @param {Object} params - { address, chainId, issuedAt (unix seconds, ≤ 1 year old), signature, label? }
+   * @param {Object} [options] - { idempotencyKey }
+   * @returns {Promise<Object>} the proof { id, address, chainId (null = every chain), kind: 'eoa'|'contract', label, verifiedAt }
+   */
+  async registerPayoutAddress({ address, chainId, issuedAt, signature, label } = {}, { idempotencyKey } = {}) {
+    if (!address || !chainId || !issuedAt || !signature) throw new GembaPayError('address, chainId, issuedAt and signature are required', null, 'missing_param');
+    const body = { address, chainId, issuedAt, signature };
+    if (label) body.label = label;
+    return this._request('POST', '/api/v1/payout-addresses', body, { 'Idempotency-Key': idempotencyKey || crypto.randomUUID() });
+  }
+
+  /** Proven recipient addresses (active; includeRevoked for all). */
+  async listPayoutAddresses({ includeRevoked = false } = {}) {
+    const res = await this._request('GET', `/api/v1/payout-addresses${includeRevoked ? '?includeRevoked=true' : ''}`);
+    return res.data || res;
+  }
+
+  /** Revoke a proof: splits to that address are refused from now on, also for requests already created. */
+  async revokePayoutAddress(id) {
+    if (!id) throw new GembaPayError('id is required', null, 'missing_param');
+    return this._request('DELETE', `/api/v1/payout-addresses/${encodeURIComponent(id)}`);
   }
 
   // ── Partner statements (since 1.8.0) ─────────────────

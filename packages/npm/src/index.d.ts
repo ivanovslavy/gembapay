@@ -10,6 +10,12 @@ declare module 'gembapay' {
     timeout?: number;
   }
 
+  export interface SplitRecipient { address: string; bps: number; }
+  export interface PayoutChallenge { id: string; token: string; signUrl: string; label: string | null; expectedAddress: string | null; expiresAt: string; }
+  export interface PayoutAddress { id: string; address: string; chainId: number | null; kind: 'eoa' | 'contract'; label: string | null; verifiedAt: string; revokedAt: string | null; }
+  export interface PayoutTemplate { domain: { name: string; version: string }; types: Record<string, { name: string; type: string }[]>; primaryType: string; message: { statement: string }; fill: string[]; maxAgeSeconds: number; supportedChainIds: number[]; }
+  export interface RegisterPayoutAddressParams { address: string; chainId: number; issuedAt: number; signature: string; label?: string; }
+
   export interface CreatePaymentParams {
     /** Your unique order identifier */
     orderId: string;
@@ -21,7 +27,9 @@ declare module 'gembapay' {
     description?: string;
     /** How long the request can be paid: whole minutes, 5 … 1440 (default 1440 = 24 h) */
     expiresInMinutes?: number;
-    /** Your own data (since 1.8.0): ≤ 20 keys [A-Za-z0-9_]{1,40}; string (≤ 500) / number / boolean values, stored as strings.
+    /** Your own data (since 1.8.0): ≤ 20 keys [A-Za-z0-9_]{1,40    /** Crypto only (since 1.9.0): split by share in basis points; recipients must have proven their address. Test networks only. */
+    splits?: SplitRecipient[];
+  }; string (≤ 500) / number / boolean values, stored as strings.
      *  Sent to Stripe (metadata) and PayPal (custom_id), returned in getPayment() and webhooks (payment.metadata). */
     metadata?: Record<string, string | number | boolean>;
   }
@@ -457,6 +465,11 @@ declare module 'gembapay' {
 
     /** Create a payment request */
     createPayment(params: CreatePaymentParams): Promise<PaymentResponse>;
+    createPayoutChallenge(params?: { label?: string; expectedAddress?: string }, options?: IdempotencyOptions): Promise<PayoutChallenge>;
+    getPayoutTemplate(): Promise<PayoutTemplate>;
+    registerPayoutAddress(params: RegisterPayoutAddressParams, options?: IdempotencyOptions): Promise<PayoutAddress>;
+    listPayoutAddresses(params?: { includeRevoked?: boolean }): Promise<PayoutAddress[]>;
+    revokePayoutAddress(id: string): Promise<PayoutAddress>;
 
     /** Full order record of one of your orders */
     getPayment(orderId: string): Promise<Order>;

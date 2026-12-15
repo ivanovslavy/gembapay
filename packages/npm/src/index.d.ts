@@ -27,11 +27,11 @@ declare module 'gembapay' {
     description?: string;
     /** How long the request can be paid: whole minutes, 5 … 1440 (default 1440 = 24 h) */
     expiresInMinutes?: number;
-    /** Your own data (since 1.8.0): ≤ 20 keys [A-Za-z0-9_]{1,40    /** Crypto only (since 1.9.0): split by share in basis points; recipients must have proven their address. Test networks only. */
-    splits?: SplitRecipient[];
-  }; string (≤ 500) / number / boolean values, stored as strings.
+    /** Your own data (since 1.8.0): ≤ 20 keys [A-Za-z0-9_]{1,40}; string (≤ 500) / number / boolean values, stored as strings.
      *  Sent to Stripe (metadata) and PayPal (custom_id), returned in getPayment() and webhooks (payment.metadata). */
     metadata?: Record<string, string | number | boolean>;
+    /** Crypto only (since 1.9.0): split by share in basis points; recipients must have proven their address. Test networks only. */
+    splits?: SplitRecipient[];
   }
 
   /** Metadata as GembaPay stores and returns it — every value a string. */
@@ -100,7 +100,8 @@ declare module 'gembapay' {
   }
 
   /** Stripe may add other values over time - treat unknown ones like 'card'. */
-  export type PaymentMethod = 'card' | 'apple_pay' | 'google_pay' | 'link' | 'revolut_pay' | (string & {});
+  /** 'card_present' = an in-person Tap to Pay sale (a phone wallet shows as 'apple_pay' / 'google_pay'). */
+  export type PaymentMethod = 'card' | 'apple_pay' | 'google_pay' | 'link' | 'revolut_pay' | 'card_present' | (string & {});
 
   export type WebhookEventType =
     | 'payment.completed' | 'payment.refunded' | 'payment.failed' | 'payment.expired'
@@ -269,6 +270,7 @@ declare module 'gembapay' {
   export interface SubscriptionEvent {
     event: 'subscription.activated' | 'subscription.payment' | 'subscription.payment_failed' | 'subscription.canceled'
       | 'subscription.plan_changed' | 'subscription.plan_change_scheduled';
+    /** Unique per event (since 15.12.2026; earlier lifecycle events reused the subscription id) — de-duplicate by it. */
     eventId: string;
     subscriptionId: string;
     providerSubscriptionId: string | null;
@@ -277,6 +279,8 @@ declare module 'gembapay' {
     customerEmail: string | null;
     status: string | null;
     isTestMode: boolean;
+    /** Same value as isTestMode — the name every other event uses (since 15.12.2026). */
+    testMode?: boolean;
     amount?: number;
     currency?: string;
     paymentMethod?: PaymentMethod | null;
@@ -488,7 +492,7 @@ declare module 'gembapay' {
     /** The statement as a CSV or PDF file */
     downloadPartnerStatement(params: { month: string; partnerRef?: string; format?: 'csv' | 'pdf'; lang?: 'en' | 'bg' | 'es' }): Promise<Buffer>;
 
-    /** Subscriptions (the key decides test/live) */
+    /** Subscriptions (the key decides test/live). createPlan, subscribe, repricePlan and cancelSubscription need "subscriptions:write". */
     createPlan(params: CreatePlanParams): Promise<Plan>;
     listPlans(): Promise<Plan[]>;
     subscribe(planToken: string, params?: SubscribeParams): Promise<SubscribeResponse>;

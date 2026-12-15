@@ -133,7 +133,7 @@ class GembaPay_Webhook {
 				self::handle_payment_failed( $order, $payment );
 				break;
 			case 'payment.expired':
-				self::handle_payment_expired( $order );
+				self::handle_payment_expired( $order, $gembapay_order_id );
 				break;
 			case 'dispute.created':
 				self::handle_dispute_created( $order, isset( $data['dispute'] ) ? (array) $data['dispute'] : array() );
@@ -338,12 +338,26 @@ class GembaPay_Webhook {
 	}
 
 	/**
-	 * Payment request expired unpaid: cancel the order (never a paid one).
+	 * Payment request expired unpaid: cancel the order (never a paid one) — but only when it is the order's CURRENT
+	 * payment attempt. Every attempt has its own GembaPay order id; an older attempt expiring while the customer is paying
+	 * through a newer one must not cancel the order (since 1.6.2).
 	 *
-	 * @param WC_Order $order Order object.
+	 * @param WC_Order $order             Order object.
+	 * @param string   $gembapay_order_id The GembaPay order id the event is about.
 	 */
-	private static function handle_payment_expired( $order ) {
+	private static function handle_payment_expired( $order, $gembapay_order_id = '' ) {
 		if ( $order->is_paid() || $order->has_status( array( 'cancelled', 'refunded' ) ) ) {
+			return;
+		}
+		$current = (string) $order->get_meta( '_gembapay_order_id' );
+		if ( '' !== $current && '' !== $gembapay_order_id && $current !== $gembapay_order_id ) {
+			$order->add_order_note(
+				sprintf(
+					/* translators: %s: GembaPay order id of the older attempt */
+					__( 'GembaPay: an earlier payment attempt (%s) expired; the order stays open for the current attempt.', 'ivanov-payment-gateway-with-gembapay' ),
+					sanitize_text_field( $gembapay_order_id )
+				)
+			);
 			return;
 		}
 		$order->update_status( 'cancelled', __( 'GembaPay payment request expired without payment.', 'ivanov-payment-gateway-with-gembapay' ) );

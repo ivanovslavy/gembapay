@@ -253,6 +253,9 @@ await gembapay.deletePaymentLink(link.id);
 With an API key the key decides the mode (a test key only sees test plans). Archiving a plan, the
 subscriber list and the metrics are in the dashboard.
 
+With an API key, creating plans, `subscribe`, `repricePlan` and `cancelSubscription` need the **`subscriptions:write`**
+permission (Dashboard → API Keys → Permissions); changing a subscriber's plan needs `subscriptions:change_plan`.
+
 ```javascript
 const plan = await gembapay.createPlan({
   name: 'Pro', amount: 19.99, currency: 'EUR', interval: 'month',
@@ -422,6 +425,7 @@ app.listen(3000);
 | `subscribe(planToken, { email, method?, firstChargeDiscount? })` | Start a subscription → `url` |
 | `repricePlan(planToken, amount)` | New price for everyone on the plan |
 | `cancelSubscription(id)` | Cancel at period end |
+| `createPlan` / `subscribe` / `repricePlan` / `cancelSubscription` | Plans and subscribers (`subscriptions:write`) |
 | `changeSubscriptionPlan(id, planToken, { idempotencyKey }?)` / `cancelScheduledPlanChange(id)` | Up/downgrade (`subscriptions:change_plan`) |
 | `listTransactions()` | Deprecated — dashboard-only, always rejects |
 | `createRefund(params, { idempotencyKey }?)` | Full / partial refund (`refunds:write`) |

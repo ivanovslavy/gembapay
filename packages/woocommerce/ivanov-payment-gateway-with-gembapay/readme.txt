@@ -4,7 +4,7 @@ Tags: woocommerce, payment gateway, apple pay, google pay, paypal
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -140,6 +140,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 
 == Changelog ==
 
+= 1.6.2 =
+* Fix: when a customer retried the payment, the expiry of an earlier, unpaid attempt cancelled the order although the customer was still paying through the new attempt. Only the current attempt's expiry cancels the order now; an older one only adds a note.
+
 = 1.6.1 =
 * New: an order paid with Revolut Pay (offered by the GembaPay checkout since 15.12.2026) shows "Revolut Pay" as the payment method.
 
@@ -188,6 +191,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.6.2 =
+Fixes orders being cancelled by the expiry of an earlier payment attempt. Recommended.
 
 = 1.6.1 =
 Orders paid with Revolut Pay show "Revolut Pay" as the payment method. No settings change.

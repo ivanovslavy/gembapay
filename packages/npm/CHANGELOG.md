@@ -1,5 +1,16 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.2 — 2026-12-15
+
+**Changed** (types and docs; no change in the client code)
+- **Fix:** `src/index.d.ts` was malformed since 1.9.0 (the `splits` field had been pasted into the `metadata` comment of
+  `CreatePaymentParams`), so TypeScript projects could not load the types. Now valid (`tsc --strict` clean).
+- `PaymentMethod` includes `'card_present'` — an in-person Tap to Pay sale (GembaPay Tap app).
+- `SubscriptionEvent.eventId` is unique per event (GembaPay used to reuse the subscription id for lifecycle events — a
+  receiver de-duplicating by `eventId` dropped e.g. the cancellation); `SubscriptionEvent.testMode` added (same as `isTestMode`).
+- With an API key, `createPlan`, `subscribe`, `repricePlan` and `cancelSubscription` need the new `subscriptions:write`
+  permission (keys of merchants that already had subscription plans received it automatically).
+
 ## 1.9.1 — 2026-12-15
 
 **Changed**

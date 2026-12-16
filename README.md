@@ -172,7 +172,8 @@ a 6-digit email code; cancellation is cancel-at-period-end.
 
 Sign-up is only with an e-mail address and a 6-digit code sent to it. Verification is automatic, through
 **Gemba Verify** (GEMBA IT's verification service): the company in the official business register
-(Bulgaria, France, Norway, Czechia, Poland, Slovakia, Latvia, Estonia, Cyprus, United Kingdom, Denmark), the VAT
+(Bulgaria, France, Norway, Czechia, Poland, Slovakia, Latvia, Estonia, Cyprus, United Kingdom, Denmark,
+Greece), the VAT
 number in VIES, and sanctions screening of the company and its representative. One legal representative
 then verifies their identity with an ID document and a live selfie at Stripe (Stripe Identity) — directly,
 or through a one-time personal link if someone else registered the account. Companies from countries whose

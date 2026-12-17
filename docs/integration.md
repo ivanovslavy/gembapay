@@ -486,8 +486,9 @@ curl -H "Authorization: Bearer $GEMBAPAY_API_KEY" https://api.gembapay.com/api/m
 
 `status` is `pending`, `completed`, `expired` or `refunded`. Ignore `network` for card/PayPal orders
 (it is a field of the crypto rail, not the provider). For the full record — the provider payment id
-(`payment.txHash`) and how the customer paid (`payment.paymentMethod`) — use
-`GET /api/merchant/payment/:orderId`.
+(`payment.txHash`), how the customer paid (`payment.paymentMethod`) and the rail the payment itself went
+through (`payment.network` / `payment.provider`: `stripe`, `paypal` or the chain) — use
+`GET /api/merchant/payment/:orderId`. Decide card vs. crypto from `payment.provider`, never from the order-level `network`.
 
 ---
 

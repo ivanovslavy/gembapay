@@ -355,6 +355,8 @@ query string of `paymentUrl`.
       "blockNumber": "0",
       "status": "completed",
       "paymentMethod": "google_pay",
+      "network": "stripe",
+      "provider": "stripe",
       "confirmedAt": "2026-11-30T07:03:10.000Z"
     }
   }
@@ -367,6 +369,11 @@ query string of `paymentUrl`.
   (Stripe PaymentIntent `pi_…`, or the PayPal capture id); `blockNumber` is `"0"` for card and PayPal.
 - `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, `card_present` (Tap to Pay with a
   contactless card), or `null` (PayPal, or a payment recorded before 2026-10-21).
+- `payment.provider` — how the payment itself was made: `stripe` (card, wallets, Revolut Pay, Tap to Pay), `paypal`,
+  `crypto` (stablecoin gateway) or `gembapayeuro` (the euro token). `payment.network` — `stripe`, `paypal` or the chain
+  the crypto payment went through (e.g. `ethereum`, `polygon`, `sepolia`). Both since 2026-12-17; `null` for older
+  payments that did not record them. The order-level `network` is the network of the payment **request** (an API request
+  without one defaults to a chain), so decide card vs. crypto from `payment.provider`, never from `order.network`.
 - `metadata`: the [metadata](#metadata) you sent with the request (string values). For a payment-link
   checkout (no metadata of yours) it holds the link's checkout data (`customerName`, `phone`, `note`).
 - `customerEmail` is filled only for payment-link checkouts (the API does not take it).

@@ -1,5 +1,14 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.3 — 2026-12-21
+
+**Changed** (types and docs; no change in the client code)
+- `Order.payment.provider` (`'stripe' | 'paypal' | 'crypto' | 'gembapayeuro'`) and `Order.payment.network` (`'stripe'`,
+  `'paypal'` or the chain) — returned by `getPayment()` since 2026-12-17; they describe the payment itself. The order-level
+  `network` is the payment request's network (an API request without one defaults to a chain): decide card vs. crypto
+  from `payment.provider`. New type `PaymentProvider`.
+- **Fix:** `SubscriptionEvent.testMode` was declared twice (TS2300 with `tsc --strict`); now once.
+
 ## 1.9.2 — 2026-12-15
 
 **Changed** (types and docs; no change in the client code)

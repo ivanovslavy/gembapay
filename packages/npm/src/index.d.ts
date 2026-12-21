@@ -62,11 +62,14 @@ declare module 'gembapay' {
     orderId: string;
     status: PaymentRequestStatus;
     amountUsd: string;
-    /** Field of the crypto rail — NOT the provider for card / PayPal orders */
+    /** Field of the crypto rail — NOT the provider for card / PayPal orders (use getPayment() → payment.provider) */
     network: string | null;
     completedAt: string | null;
     isTestMode: boolean;
   }
+
+  /** The provider of a completed payment (Order.payment.provider) */
+  export type PaymentProvider = 'stripe' | 'paypal' | 'crypto' | 'gembapayeuro' | (string & {});
 
   export interface Order {
     orderId: string;
@@ -95,6 +98,10 @@ declare module 'gembapay' {
       blockNumber: string | null;
       status: string;
       paymentMethod: PaymentMethod | null;
+      /** Since 1.9.3 (API 2026-12-17): 'stripe', 'paypal' or the chain of a crypto payment (e.g. 'ethereum', 'sepolia'). null for older payments. */
+      network: string | null;
+      /** Since 1.9.3 (API 2026-12-17): how the payment was made. Decide card vs. crypto from this, never from the order-level `network`. */
+      provider: PaymentProvider | null;
       confirmedAt: string;
     };
   }
@@ -279,7 +286,7 @@ declare module 'gembapay' {
     customerEmail: string | null;
     status: string | null;
     isTestMode: boolean;
-    /** Same value as isTestMode — the name every other event uses (since 15.12.2026). */
+    /** Same value as isTestMode — the name every other event uses (since 15.12.2026; dashboard "Send test" samples carry it too). */
     testMode?: boolean;
     amount?: number;
     currency?: string;
@@ -307,8 +314,6 @@ declare module 'gembapay' {
     effectiveAt?: string | null;
     /** true only for dashboard "Send test" samples (eventId 'evt_test_…') - never act on them */
     test?: boolean;
-    /** Send-test samples also carry testMode: true; real subscription events use isTestMode */
-    testMode?: boolean;
     timestamp: string;
   }
 

@@ -134,6 +134,7 @@ console.log(status.status);      // 'pending' | 'completed' | 'expired' | 'refun
 const order = await gembapay.getPayment('ORDER-456');
 console.log(order.payment && order.payment.txHash);        // Stripe 'pi_…' or PayPal capture id
 console.log(order.payment && order.payment.paymentMethod); // 'card' | 'apple_pay' | 'google_pay' | 'link' | null (PayPal)
+console.log(order.payment && order.payment.provider);      // 'stripe' | 'paypal' | 'crypto' | 'gembapayeuro' — card vs. crypto from here, not from order.network
 ```
 
 `status.network` / `order.network` belong to the crypto rail and do not name the provider of a card

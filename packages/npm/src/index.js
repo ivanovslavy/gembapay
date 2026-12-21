@@ -219,7 +219,9 @@ class GembaPay {
    * Includes customerEmail + metadata. Returns 404 for orders that aren't yours.
    * (The public /api/customer/payment endpoint is for the checkout page and omits customer PII.)
    * @param {string} orderId - Order identifier
-   * @returns {Promise<Object>} The order (orderId, status, amountUsd, customerEmail, metadata, payment, …)
+   * @returns {Promise<Object>} The order (orderId, status, amountUsd, customerEmail, metadata, payment, …).
+   *   payment.provider ('stripe' | 'paypal' | 'crypto' | 'gembapayeuro') and payment.network ('stripe', 'paypal' or the
+   *   chain) describe the payment itself — decide card vs. crypto from payment.provider, not from the order's `network`.
    */
   async getPayment(orderId) {
     if (!orderId) throw new GembaPayError('orderId is required', null, 'missing_param');

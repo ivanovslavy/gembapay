@@ -85,7 +85,7 @@ Payments settle directly into your own connected Stripe or PayPal account. Gemba
 
 = What are the fees? =
 
-* Cards, Apple Pay, Google Pay, Revolut Pay: 1% + €0.20 + Stripe fees
+* Cards, Apple Pay, Google Pay, Revolut Pay, Bancontact, EPS, BLIK: 1% + €0.20 + Stripe fees
 * PayPal: 1% + €0.20 + PayPal fees
 
 = How do refunds work? =

@@ -47,7 +47,7 @@ account**. Gemba EOOD never holds, controls, or has access to merchant or custom
 
 **Payment Methods**
 
-- Stripe — credit and debit cards, Apple Pay, Google Pay, Link, Revolut Pay
+- Stripe — credit and debit cards, Apple Pay, Google Pay, Link, Revolut Pay; Bancontact (Belgium) and EPS (Austria) in EUR, BLIK (Poland) in PLN
 - **Tap to Pay on Android** — accept contactless cards, Google Pay and Apple Pay in person on the merchant's own
   Android phone (Android 13+, NFC): no card terminal to buy or rent, no monthly fee, the same GembaPay fee as an online
   card payment (1% + €0.20; Stripe's card fee is separate); a fiscal receipt is still required ([guide](docs/tap-to-pay.md))

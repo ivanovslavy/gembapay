@@ -4,7 +4,7 @@ Tags: woocommerce, payment gateway, apple pay, google pay, revolut pay
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.6.3
+Stable tag: 1.6.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -118,7 +118,7 @@ Rotate it in the GembaPay dashboard and paste the new secret into the plugin set
 
 == External services ==
 
-This plugin connects to the GembaPay API (https://api.gembapay.com), operated by GEMBA EOOD, to take payments and refunds. It is required for the plugin to work.
+This plugin connects to the GembaPay API (https://api.gembapay.com), operated by GEMBA LTD, to take payments and refunds. It is required for the plugin to work.
 
 * **When a customer places an order with GembaPay**, the plugin sends the order ID, the order total, the currency, a short description ("Order #123") and metadata (the WooCommerce order ID and order number, plus anything a site adds with the `gembapay_payment_metadata` filter) to GembaPay, which returns the checkout page address. The customer is then redirected to the GembaPay checkout page (https://payment.gembapay.com), where they enter their payment details for Stripe or PayPal.
 * **When you refund an order from WooCommerce**, the plugin sends the GembaPay order ID, the refund amount and the reason you entered.
@@ -139,6 +139,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 4. Order details with transaction info
 
 == Changelog ==
+
+= 1.6.4 =
+* Texts: the plugin author and the operator of the GembaPay API are named GEMBA LTD — the company's name in Latin script as entered in the Bulgarian Trade Register (03.12.2026). Same company, no code change.
 
 = 1.6.3 =
 * New: an order paid with Bancontact, EPS or BLIK (offered by the GembaPay checkout since 22.12.2026 — Bancontact and EPS in EUR, BLIK in PLN) shows that method as the payment method.
@@ -195,6 +198,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.6.4 =
+Company name in the texts only. No settings change.
 
 = 1.6.3 =
 Orders paid with Bancontact, EPS or BLIK show that method. No settings change.

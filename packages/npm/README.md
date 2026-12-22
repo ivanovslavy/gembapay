@@ -463,4 +463,4 @@ app.listen(3000);
 
 ## License
 
-[MIT](LICENSE) © GEMBA EOOD
+[MIT](LICENSE) © GEMBA LTD

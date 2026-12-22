@@ -3,8 +3,8 @@
  * Plugin Name: Ivanov Payment Gateway with GembaPay
  * Plugin URI: https://gembapay.com/woocommerce
  * Description: Accept cards, Apple Pay, Google Pay and PayPal in WooCommerce with the GembaPay checkout. Funds settle directly to the merchant; refunds, expired payments and disputes update the order automatically.
- * Version: 1.6.3
- * Author: GEMBA EOOD
+ * Version: 1.6.4
+ * Author: GEMBA LTD
  * Author URI: https://gembapay.com
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -22,7 +22,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'GEMBAPAY_VERSION', '1.6.3' );
+define( 'GEMBAPAY_VERSION', '1.6.4' );
 define( 'GEMBAPAY_PLUGIN_FILE', __FILE__ );
 define( 'GEMBAPAY_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GEMBAPAY_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

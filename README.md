@@ -11,7 +11,7 @@
 GembaPay is software-as-a-service payment infrastructure that lets merchants accept card and
 PayPal payments through a single unified API. Payments are executed by Stripe and PayPal, which
 are licensed payment institutions, and settle **directly into the merchant's own connected
-account**. Gemba EOOD never holds, controls, or has access to merchant or customer funds.
+account**. GEMBA LTD never holds, controls, or has access to merchant or customer funds.
 
 **Website:** https://gembapay.com  
 **Merchant Dashboard:** https://merchant-dashboard.gembapay.com  
@@ -245,10 +245,10 @@ Security issues can be reported privately — see [`SECURITY.md`](SECURITY.md).
 
 ## Regulatory Position
 
-GembaPay is operated by **Gemba EOOD**, a company registered in Bulgaria, European Union
+GembaPay is operated by **GEMBA LTD**, a company registered in Bulgaria, European Union
 (EIK: 208656371).
 
-Gemba EOOD is **not** a payment institution, electronic money institution, or credit institution,
+GEMBA LTD is **not** a payment institution, electronic money institution, or credit institution,
 and does not itself execute, acquire, or settle payment transactions. All regulated payment
 activity is carried out by Stripe and PayPal as licensed payment institutions, under the
 merchant's own agreement with those providers. GembaPay is a software layer only.

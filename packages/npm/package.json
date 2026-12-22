@@ -1,6 +1,6 @@
 {
   "name": "gembapay",
-  "version": "1.9.4",
+  "version": "1.9.5",
   "description": "GembaPay \u2014 unified payment gateway for Stripe card payments and PayPal. Funds settle directly to the merchant.",
   "main": "src/index.js",
   "types": "src/index.d.ts",
@@ -39,7 +39,7 @@
     "sdk"
   ],
   "author": {
-    "name": "GEMBA EOOD",
+    "name": "GEMBA LTD",
     "email": "contacts@gembapay.com",
     "url": "https://gembapay.com"
   },

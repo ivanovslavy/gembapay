@@ -61,7 +61,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 		$this->icon               = GEMBAPAY_PLUGIN_URL . 'assets/images/gembapay-logo.png';
 		$this->has_fields         = false;
 		$this->method_title       = __( 'GembaPay', 'ivanov-payment-gateway-with-gembapay' );
-		$this->method_description = __( 'Accept cards (incl. Apple Pay and Google Pay), Revolut Pay and PayPal with the GembaPay checkout. Refunds can be made from the order screen.', 'ivanov-payment-gateway-with-gembapay' );
+		$this->method_description = __( 'Accept cards (incl. Apple Pay and Google Pay), Revolut Pay, Bancontact, EPS, BLIK and PayPal with the GembaPay checkout. Refunds can be made from the order screen.', 'ivanov-payment-gateway-with-gembapay' );
 		$this->supports           = array(
 			'products',
 			'refunds',
@@ -158,7 +158,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			'payment_methods' => array(
 				'title'       => __( 'Accepted Payment Methods', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'title',
-				'description' => __( 'Cards, Apple Pay, Google Pay, Link and Revolut Pay (via Stripe), and PayPal — whatever you connected in the GembaPay dashboard. After paying, the customer sees the GembaPay confirmation page; the order is updated by the webhook and WooCommerce emails the customer.', 'ivanov-payment-gateway-with-gembapay' ),
+				'description' => __( 'Cards, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact and EPS (EUR) and BLIK (PLN) via Stripe, and PayPal — whatever you connected in the GembaPay dashboard. After paying, the customer sees the GembaPay confirmation page; the order is updated by the webhook and WooCommerce emails the customer.', 'ivanov-payment-gateway-with-gembapay' ),
 			),
 			'expires_minutes' => array(
 				'title'             => __( 'Payment time limit (minutes)', 'ivanov-payment-gateway-with-gembapay' ),
@@ -517,6 +517,9 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			'google_pay' => 'Google Pay',
 			'link'       => 'Link',
 			'revolut_pay' => 'Revolut Pay',
+			'bancontact' => 'Bancontact',
+			'eps'         => 'EPS',
+			'blik'        => 'BLIK',
 		);
 		$method   = $order->get_meta( '_gembapay_payment_method' );
 		$provider = $order->get_meta( '_gembapay_provider' );

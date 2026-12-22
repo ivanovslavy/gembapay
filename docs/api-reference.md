@@ -7,7 +7,7 @@
 ## Overview
 
 The GembaPay API lets a merchant create payment requests, send the customer to a hosted checkout
-(card via Stripe — incl. Apple Pay, Google Pay, Link — Revolut Pay via Stripe, or PayPal), learn the result by webhook or by
+(card via Stripe — incl. Apple Pay, Google Pay, Link — Revolut Pay, Bancontact, EPS and BLIK via Stripe, or PayPal), learn the result by webhook or by
 asking the API, refund, create payment links and run subscriptions.
 
 **Base URL:** `https://api.gembapay.com`
@@ -185,7 +185,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 | `paymentUrl` | Send the customer here **as-is**. The last path segment is an unguessable access token (not your orderId). |
 | `amountUsd` | The amount in USD, decimal string. For reporting; the customer pays `amountOriginal` in `currencyOriginal`. |
 | `exchangeRate` | **Units of `currencyOriginal` per 1 USD** — `amountUsd = amountOriginal / exchangeRate` (EUR ≈ 0.91, JPY ≈ 150). `1` for USD. |
-| `allowedMethods` | Methods the checkout offers: `stripe` (card, Apple Pay, Google Pay, Link, Revolut Pay) and/or `paypal` — those connected **and** enabled in Payment Settings. Treat any other value as informational. |
+| `allowedMethods` | Methods the checkout offers: `stripe` (card, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact/EPS in EUR, BLIK in PLN) and/or `paypal` — those connected **and** enabled in Payment Settings. Treat any other value as informational. |
 | `expiresAt` | When the request stops being payable: creation + `expiresInMinutes` (default 24 h). |
 
 **Errors:** `400` `orderId and amount are required` · `Invalid amount - must be a positive number` ·
@@ -247,7 +247,7 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 | Place | What you see |
 |-------|--------------|
 | GembaPay | Stored with the payment request. Returned by [`GET /api/merchant/payment/:orderId`](#order-detail) and on every payment and dispute **webhook** as `payment.metadata` ([webhooks.md](webhooks.md#payment-metadata)). Shown in the dashboard on the transaction and as a column of the transactions CSV. **Never** returned by the public checkout endpoints. |
-| Stripe (card, Apple Pay, Google Pay, Link, Revolut Pay) | In the **metadata** of the Checkout Session and the PaymentIntent in your Stripe account. GembaPay's own keys (`orderId`, …) are kept next to yours. |
+| Stripe (card, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact, EPS, BLIK) | In the **metadata** of the Checkout Session and the PaymentIntent in your Stripe account. GembaPay's own keys (`orderId`, …) are kept next to yours. |
 | PayPal | In the order's **`custom_id`** (max. 127 characters): `<orderId>\|partnerRef=<value>` when you send `partnerRef`, otherwise `<orderId>\|key=value;key=value` with as many whole pairs as fit. Only values made of `A–Z a–z 0–9 . _ : -` are carried; when nothing fits, `custom_id` is just the `orderId` (as before). |
 | Crypto (where enabled for your account) | Stays in GembaPay only — nothing is written on-chain. |
 
@@ -367,9 +367,9 @@ query string of `paymentUrl`.
   `currencyOriginal`.
 - `payment` is `null` until the order is paid. `payment.txHash` is the provider's payment id
   (Stripe PaymentIntent `pi_…`, or the PayPal capture id); `blockNumber` is `"0"` for card and PayPal.
-- `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, `card_present` (Tap to Pay with a
+- `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, `bancontact`, `eps`, `blik`, `card_present` (Tap to Pay with a
   contactless card), or `null` (PayPal, or a payment recorded before 2026-10-21).
-- `payment.provider` — how the payment itself was made: `stripe` (card, wallets, Revolut Pay, Tap to Pay), `paypal`,
+- `payment.provider` — how the payment itself was made: `stripe` (card, wallets, Revolut Pay, Bancontact, EPS, BLIK, Tap to Pay), `paypal`,
   `crypto` (stablecoin gateway) or `gembapayeuro` (the euro token). `payment.network` — `stripe`, `paypal` or the chain
   the crypto payment went through (e.g. `ethereum`, `polygon`, `sepolia`). Both since 2026-12-17; `null` for older
   payments that did not record them. The order-level `network` is the network of the payment **request** (an API request

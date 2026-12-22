@@ -8,8 +8,8 @@
 
 GembaPay sends a webhook (an HTTPS `POST` with a JSON body) to your server when something happens to
 a payment: it was paid, refunded, declined, it expired, or the customer disputed it. **You choose which
-events you receive** in the Merchant Dashboard → **Webhooks**. Card, Apple Pay, Google Pay, Link, Revolut Pay
-and PayPal payments all use the same format.
+events you receive** in the Merchant Dashboard → **Webhooks**. Card, Apple Pay, Google Pay, Link, Revolut Pay,
+Bancontact, EPS, BLIK and PayPal payments all use the same format.
 
 Every webhook is **signed**. Verify the signature before you trust the content — see
 [Verifying the signature](#verifying-the-signature).
@@ -249,6 +249,9 @@ Every event has these top-level fields:
 | `google_pay` | A card paid through Google Pay |
 | `link` | Link by Stripe |
 | `revolut_pay` | Revolut Pay (through Stripe, one-off payments; since 2026-12-15) |
+| `bancontact` | Bancontact (Belgium; through Stripe, one-off payments in EUR; since 2026-12-22) |
+| `eps` | EPS (Austria; through Stripe, one-off payments in EUR; since 2026-12-22) |
+| `blik` | BLIK (Poland; through Stripe, one-off payments in PLN; since 2026-12-22) |
 | `card_present` | A contactless card tapped on the merchant's phone with [Tap to Pay](tap-to-pay.md) (a phone wallet tapped in person shows as `apple_pay` / `google_pay`) |
 | `null` | PayPal, or a payment recorded before 2026-10-21 |
 
@@ -272,7 +275,7 @@ carry it.
 
 ### payment.completed
 
-**When:** a one-off payment succeeded (Stripe card / Apple Pay / Google Pay / Link / Revolut Pay, or PayPal).
+**When:** a one-off payment succeeded (Stripe card / Apple Pay / Google Pay / Link / Revolut Pay / Bancontact / EPS / BLIK, or PayPal).
 Always on.
 
 ```json

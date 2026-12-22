@@ -172,6 +172,13 @@ confirms in the Revolut app and the money settles to you like a card payment (sa
 currencies Revolut Pay supports (EUR among them); otherwise the checkout shows the card alone. Subscriptions stay
 card-only. The method is reported as `revolut_pay`.
 
+**Bancontact, EPS and BLIK** (since 2026-12-22) — the local bank payments of Belgium, Austria and Poland — are offered the
+same way, with nothing to set up: Bancontact and EPS for payments in **EUR**, BLIK for payments in **PLN** (the only currency
+each of them takes). The customer picks the method, approves in their bank (BLIK: a 6-digit code from the bank app) and is
+back on your success page; the money settles to you like a card payment. Stripe shows each one to the customers it fits
+(e.g. BLIK when the checkout is in PLN — a customer in Poland sees PLN). One-off payments only. Reported as `bancontact`,
+`eps` and `blik`; refunds work as for a card.
+
 ### Step 3: Generate API Keys
 
 1. Go to **API Keys** and create a key — **Test** (`gembapay_test_…`) or **Live** (`gembapay_live_…`).

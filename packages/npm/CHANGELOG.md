@@ -1,5 +1,11 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.4 — 2026-12-22
+
+**Changed** (types and docs; no change in the client code)
+- `PaymentMethod` includes `'bancontact'`, `'eps'` and `'blik'` — offered on the Stripe checkout for one-off payments since
+  22.12.2026 (Bancontact and EPS in EUR, BLIK in PLN) and reported as `paymentMethod`.
+
 ## 1.9.3 — 2026-12-21
 
 **Changed** (types and docs; no change in the client code)

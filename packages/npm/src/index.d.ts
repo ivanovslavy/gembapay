@@ -108,7 +108,7 @@ declare module 'gembapay' {
 
   /** Stripe may add other values over time - treat unknown ones like 'card'. */
   /** 'card_present' = an in-person Tap to Pay sale (a phone wallet shows as 'apple_pay' / 'google_pay'). */
-  export type PaymentMethod = 'card' | 'apple_pay' | 'google_pay' | 'link' | 'revolut_pay' | 'card_present' | (string & {});
+  export type PaymentMethod = 'card' | 'apple_pay' | 'google_pay' | 'link' | 'revolut_pay' | 'bancontact' | 'eps' | 'blik' | 'card_present' | (string & {});
 
   export type WebhookEventType =
     | 'payment.completed' | 'payment.refunded' | 'payment.failed' | 'payment.expired'

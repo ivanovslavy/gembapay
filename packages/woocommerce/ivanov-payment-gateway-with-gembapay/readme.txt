@@ -4,7 +4,7 @@ Tags: woocommerce, payment gateway, apple pay, google pay, revolut pay
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.6.2
+Stable tag: 1.6.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,11 +12,11 @@ Accept cards, Apple Pay, Google Pay, Revolut Pay and PayPal in WooCommerce with 
 
 == Description ==
 
-Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Apple Pay, Google Pay, Link, Revolut Pay and PayPal through a single, hosted checkout.
+Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact, EPS, BLIK and PayPal through a single, hosted checkout.
 
 = Features =
 
-* **One checkout** - Cards (incl. Apple Pay, Google Pay and Link) and Revolut Pay via Stripe, and PayPal
+* **One checkout** - Cards (incl. Apple Pay, Google Pay and Link), Revolut Pay, Bancontact and EPS (EUR) and BLIK (PLN) via Stripe, and PayPal
 * **70 currencies** - Set prices in your local currency
 * **Test mode** - Separate test and live API keys; test payments use the Stripe and PayPal sandboxes
 * **Block checkout** - Works with the WooCommerce Cart and Checkout blocks and the classic checkout
@@ -24,14 +24,14 @@ Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Ap
 * **Low fees** - 1% + €0.20 for cards and PayPal
 * **Refunds from WooCommerce** - Full and partial refunds with the standard Refund button
 * **Automatic order updates** - Paid, refunded, expired and disputed payments update the order through signed webhooks
-* **Payment method on the order** - The order note, thank-you page and emails show how the customer paid (card, Apple Pay, Google Pay, Revolut Pay, PayPal)
+* **Payment method on the order** - The order note, thank-you page and emails show how the customer paid (card, Apple Pay, Google Pay, Revolut Pay, Bancontact, EPS, BLIK, PayPal)
 * **Amount check** - A payment that does not match the order total or currency puts the order on hold instead of completing it
 
 = How It Works =
 
 1. The customer selects GembaPay at checkout
 2. The customer is redirected to the secure GembaPay checkout page
-3. The customer pays by card, Apple Pay, Google Pay, Revolut Pay or PayPal
+3. The customer pays by card, Apple Pay, Google Pay, Revolut Pay, Bancontact, EPS, BLIK or PayPal
 4. GembaPay shows its own payment confirmation page (GembaPay does not redirect the customer back to the shop)
 5. The order is marked paid by a signed webhook and WooCommerce sends the customer the usual order email
 
@@ -140,6 +140,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 
 == Changelog ==
 
+= 1.6.3 =
+* New: an order paid with Bancontact, EPS or BLIK (offered by the GembaPay checkout since 22.12.2026 — Bancontact and EPS in EUR, BLIK in PLN) shows that method as the payment method.
+
 = 1.6.2 =
 * Texts: Revolut Pay in the default title/description and the settings; the webhook secret hint points to Payment Settings → Webhook Settings.
 * Fix: when a customer retried the payment, the expiry of an earlier, unpaid attempt cancelled the order although the customer was still paying through the new attempt. Only the current attempt's expiry cancels the order now; an older one only adds a note.
@@ -192,6 +195,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.6.3 =
+Orders paid with Bancontact, EPS or BLIK show that method. No settings change.
 
 = 1.6.2 =
 Fixes orders being cancelled by the expiry of an earlier payment attempt. Recommended.

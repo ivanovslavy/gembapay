@@ -17,7 +17,7 @@
 > refund from WooCommerce; versions before 1.4.0 have a single API key field (no test/live switch).
 
 The plugin adds GembaPay as a WooCommerce payment method. The customer pays on the hosted GembaPay
-checkout by card, Apple Pay, Google Pay, Link, Revolut Pay or PayPal; signed webhooks keep the WooCommerce order up
+checkout by card, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact, EPS, BLIK or PayPal; signed webhooks keep the WooCommerce order up
 to date — paid, refunded, expired, disputed.
 
 ---
@@ -37,14 +37,14 @@ to date — paid, refunded, expired, disputed.
 
 ## Features
 
-- One checkout for cards (incl. Apple Pay, Google Pay, Link) and Revolut Pay via Stripe, and PayPal
+- One checkout for cards (incl. Apple Pay, Google Pay, Link), Revolut Pay, Bancontact and EPS (EUR) and BLIK (PLN) via Stripe, and PayPal
 - The checkout page speaks the customer's browser language (English, Bulgarian, Spanish) and follows their light/dark setting
 - Funds settle directly into the merchant's own Stripe / PayPal account
 - **Refunds from the WooCommerce order screen** — full and partial
 - Refunds made in the GembaPay dashboard or directly in Stripe / PayPal are added to the order
 - Expired payment requests cancel the unpaid order; declined attempts add a note
 - Disputes put the order on hold and restore it when the dispute is won
-- The order shows **how the customer paid** (Card, Apple Pay, Google Pay, Link, Revolut Pay, PayPal)
+- The order shows **how the customer paid** (Card, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact, EPS, BLIK, PayPal)
 - Amount check: a payment that does not match the order total / currency puts the order on hold
 - **Test mode** with separate test and live API keys; a test payment never completes a live order
 - Webhooks verified with the timestamped **Signature-V2** (replay protection)
@@ -161,7 +161,7 @@ Refunds made outside WooCommerce (GembaPay dashboard, Stripe Dashboard, PayPal) 
 | `_gembapay_mode` | `test` or `live` |
 | `_gembapay_expires_at` | When the GembaPay payment request expires (Unix time) |
 | `_gembapay_reference` | Provider payment ID (Stripe `pi_…` / PayPal capture ID); also the WooCommerce transaction ID |
-| `_gembapay_payment_method` | `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay` (empty for PayPal) |
+| `_gembapay_payment_method` | `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, `bancontact`, `eps`, `blik` (empty for PayPal) |
 | `_gembapay_provider` / `_gembapay_network` | `stripe` / `paypal` |
 | `_gembapay_refund_ids` | GembaPay refund IDs already recorded |
 | `_gembapay_dispute_id` | Last dispute ID |

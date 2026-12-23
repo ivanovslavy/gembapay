@@ -1,5 +1,12 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.7 — 2026-12-23
+
+**Changed** (metadata and type comments; no code change)
+- npm keywords: `fiat-payments` removed (the package already lists `card-payments` and `paypal`).
+- Types: the payout-address and split types and methods carry `@deprecated — not offered to merchants`. Signatures and
+  behaviour are unchanged.
+
 ## 1.9.6 — 2026-12-23
 
 **Changed** (docs only; no code change)

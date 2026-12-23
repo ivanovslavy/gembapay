@@ -43,7 +43,7 @@ account**. GEMBA LTD never holds, controls, or has access to merchant or custome
 
 - Funds settle straight into the merchant's own Stripe or PayPal account
 - No intermediate custody, no escrow, no holding period imposed by GembaPay
-- The platform fee (1% + €0.20 per payment) is collected automatically at the time of the transaction
+- The platform fee (one-off payments 1% + €0.20; subscriptions 1% per billing cycle, no fixed part) is collected automatically at the time of the transaction
 
 **Payment Methods**
 
@@ -52,7 +52,7 @@ account**. GEMBA LTD never holds, controls, or has access to merchant or custome
   Android phone (Android 13+, NFC): no card terminal to buy or rent, no monthly fee, the same GembaPay fee as an online
   card payment (1% + €0.20; Stripe's card fee is separate); a fiscal receipt is still required ([guide](docs/tap-to-pay.md))
 - PayPal — PayPal balance, linked bank, Pay Later
-- Recurring subscriptions — cards billed by Stripe Billing, PayPal billed by GembaPay from the customer's saved PayPal; the platform fee is taken at source on every cycle
+- Recurring subscriptions — cards billed by Stripe Billing, PayPal billed by GembaPay from the customer's saved PayPal; the platform fee (1% per billing cycle, no fixed part) is taken at source on every cycle
 
 **Merchant Tools**
 
@@ -137,8 +137,9 @@ reporting at the rate of the moment the payment request is created.
 | Cards via Stripe  | 1% + €0.20   | charged separately by Stripe     |
 | Tap to Pay (in person, Android) | 1% + €0.20 | charged separately by Stripe |
 | PayPal            | 1% + €0.20   | charged separately by PayPal     |
+| Subscriptions (Stripe or PayPal) | 1% per billing cycle, no fixed part | charged separately by Stripe / PayPal |
 
-The fee is set in EUR; for a payment in another currency it is converted to that currency at the
+The fixed part of the one-off fee is set in EUR; for a payment in another currency it is converted to that currency at the
 current exchange rate. No setup fees. No monthly fees. No withdrawal fees. Customers never pay a
 GembaPay fee.
 
@@ -163,7 +164,7 @@ subscribe link and an embeddable button.
 Card subscriptions are billed by **Stripe Billing**. PayPal subscriptions are billed by **GembaPay's own
 engine**, which charges the customer's PayPal saved with the merchant at sign-up — retries after 1, 3
 and 5 days, cancellation at the end of the paid period, never two charges for one cycle. GembaPay charges
-1% per billing cycle, taken at source by Stripe or PayPal. Customers can cancel at any time from the merchant's self-service Manage page using
+1% per billing cycle, with no fixed part, taken at source by Stripe or PayPal. Customers can cancel at any time from the merchant's self-service Manage page using
 a 6-digit email code; cancellation is cancel-at-period-end.
 
 ---

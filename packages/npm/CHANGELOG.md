@@ -1,5 +1,12 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.6 — 2026-12-23
+
+**Changed** (docs only; no code change)
+- Fees: one-off payments 1% + €0.20; **subscriptions (Stripe or PayPal) 1% per billing cycle, no fixed part**.
+- Documentation for features that are not offered to merchants has been removed from the README, this changelog and
+  the type comments. The client's functions and behaviour are unchanged.
+
 ## 1.9.5 — 2026-12-22
 
 **Changed** (metadata; no change in the client code)
@@ -15,16 +22,15 @@
 ## 1.9.3 — 2026-12-21
 
 **Changed** (types and docs; no change in the client code)
-- `Order.payment.provider` (`'stripe' | 'paypal' | 'crypto' | 'gembapayeuro'`) and `Order.payment.network` (`'stripe'`,
-  `'paypal'` or the chain) — returned by `getPayment()` since 2026-12-17; they describe the payment itself. The order-level
-  `network` is the payment request's network (an API request without one defaults to a chain): decide card vs. crypto
-  from `payment.provider`. New type `PaymentProvider`.
+- `Order.payment.provider` (`'stripe' | 'paypal'`) and `Order.payment.network` (`'stripe'` or `'paypal'`) — returned by
+  `getPayment()` since 2026-12-17; they describe the payment itself. The order-level `network` is a legacy field: decide
+  card vs. PayPal from `payment.provider`. New type `PaymentProvider`.
 - **Fix:** `SubscriptionEvent.testMode` was declared twice (TS2300 with `tsc --strict`); now once.
 
 ## 1.9.2 — 2026-12-15
 
 **Changed** (types and docs; no change in the client code)
-- **Fix:** `src/index.d.ts` was malformed since 1.9.0 (the `splits` field had been pasted into the `metadata` comment of
+- **Fix:** `src/index.d.ts` was malformed since 1.9.0 (a field had been pasted into the `metadata` comment of
   `CreatePaymentParams`), so TypeScript projects could not load the types. Now valid (`tsc --strict` clean).
 - `PaymentMethod` includes `'card_present'` — an in-person Tap to Pay sale (GembaPay Tap app).
 - `SubscriptionEvent.eventId` is unique per event (GembaPay used to reuse the subscription id for lifecycle events — a
@@ -40,20 +46,14 @@
 
 ## 1.9.0 — 2026-12-15
 
-**Added** (crypto, GembaPay protocol V2 — **test networks only**: Sepolia, BSC testnet, Amoy)
-- `createPayment({ …, splits })`: split a crypto payment between recipients by share (`[{ address, bps }]`, 1 bps =
-  0.01 %, fee + shares ≤ 100 %). Checked before the request (`invalid_splits`). Card and PayPal ignore it.
-- Payout addresses: a split pays only addresses whose holder proved them with a gas-free signature.
-  `createPayoutChallenge({ label?, expectedAddress? })` (a single-use sign link for the recipient),
-  `getPayoutTemplate()` + `registerPayoutAddress({ address, chainId, issuedAt, signature })` (a portable signature
-  collected in your own UI, usable with every merchant — for platforms), `listPayoutAddresses()`, `revokePayoutAddress(id)`.
-- Types: `SplitRecipient`, `PayoutChallenge`, `PayoutAddress`, `PayoutTemplate`.
+**Added**
+- Client methods for a feature that is not offered to merchants (its documentation was removed in 1.9.6).
 
 ## 1.8.1 — 2026-12-08
 
 **Changed**
 - Types: `PaymentCompletedEvent.payment.id` — GembaPay's id of the payment. The `payment.completed` webhook now carries
-  it for card and PayPal payments too (crypto always did). No code change in the client; deduplicate by `eventId` as before.
+  it for card and PayPal payments too. No code change in the client; deduplicate by `eventId` as before.
 
 ## 1.8.0 — 2026-12-07
 

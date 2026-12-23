@@ -134,11 +134,11 @@ console.log(status.status);      // 'pending' | 'completed' | 'expired' | 'refun
 const order = await gembapay.getPayment('ORDER-456');
 console.log(order.payment && order.payment.txHash);        // Stripe 'pi_…' or PayPal capture id
 console.log(order.payment && order.payment.paymentMethod); // 'card' | 'apple_pay' | 'google_pay' | 'link' | 'revolut_pay' | 'bancontact' | 'eps' | 'blik' | null (PayPal)
-console.log(order.payment && order.payment.provider);      // 'stripe' | 'paypal' | 'crypto' | 'gembapayeuro' — card vs. crypto from here, not from order.network
+console.log(order.payment && order.payment.provider);      // 'stripe' | 'paypal' — card vs. PayPal from here, not from order.network
 ```
 
-`status.network` / `order.network` belong to the crypto rail and do not name the provider of a card
-or PayPal payment; the provider is in the webhook (`payment.paymentProvider`).
+`status.network` / `order.network` are legacy fields; for card and PayPal orders they hold a fixed placeholder
+and do not name the provider. The provider is `order.payment.provider` (and `paymentProvider` in the webhook).
 
 ### Webhook Verification
 
@@ -282,25 +282,10 @@ const { stats } = await gembapay.getStats();
 // { totalRevenue (USD, 30 days), totalTransactions, successRate (%), recentTransactions }
 ```
 
-### Splits (crypto, test networks only — since 1.9.0)
-
-```javascript
-// 1. the recipient proves its address once (a gas-free signature in its own wallet)
-const link = await gembapay.createPayoutChallenge({ label: 'Partner A' });
-console.log(link.signUrl); // send it to the recipient
-
-// 2. then split crypto payments with it (bps = basis points: 600 = 6 %)
-await gembapay.createPayment({ orderId: 'ORDER-7', amount: 20, splits: [{ address: '0x4f85…3635', bps: 600 }] });
-```
-
-GembaPay protocol V2 runs on the test networks only (Sepolia, BSC testnet, Amoy) — use a test key. Platforms that
-collect the signature in their own UI: `getPayoutTemplate()` + `registerPayoutAddress(…)`. Also `listPayoutAddresses()`,
-`revokePayoutAddress(id)`. See [Splits and payout addresses](../../docs/api-reference.md#splits-and-payout-addresses-crypto-test-networks).
-
 ### Partner statements
 
 Your payments of one calendar month (UTC) grouped by `metadata.partnerRef`, with the commission
-(`metadata.partnerFeeAmount` of card and PayPal payments; crypto counts 0; refunds reverse it — full or in proportion).
+(`metadata.partnerFeeAmount` of card and PayPal payments; refunds reverse it — full or in proportion).
 The key decides the mode: a test key sees test payments only.
 
 ```javascript
@@ -446,6 +431,9 @@ app.listen(3000);
 |--------|-----|
 | Stripe (Cards, Apple Pay, Google Pay) | 1% + €0.20 + Stripe fees |
 | PayPal (Balance, Bank, Pay Later) | 1% + €0.20 + PayPal fees |
+| Subscriptions (Stripe or PayPal) | 1% per billing cycle, no fixed part + Stripe / PayPal fees |
+
+One-off payments: 1% + €0.20. Subscriptions: 1% of each billing cycle, with no fixed part.
 
 ## Links
 

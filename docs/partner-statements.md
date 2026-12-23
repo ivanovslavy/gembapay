@@ -29,7 +29,6 @@ Shown on the lines when present: `partnerFeePercent`, `eventId`, `ticketCount`, 
 - **Sales:** your completed payments whose payment request carries `metadata.partnerRef` (a payment that was
   refunded later is still a sale of its month).
 - **Commission = `partnerFeeAmount`** of each **card or PayPal** payment, in the order currency.
-- **Fiat only:** crypto payments are listed with commission **0** and the note *crypto: fiat only*.
 - **Refunds** are negative lines in the month the refund succeeded: a **full** refund reverses the whole
   commission of that payment; a **partial** refund reverses the same share as the refunded amount
   (commission × refunded ÷ paid). Example: €50 order, commission €2.50, €10 refunded → refund line −€10.00,
@@ -92,9 +91,9 @@ curl "https://api.gembapay.com/api/merchant/partner-statements?month=2026-12&par
 }
 ```
 
-- `note`: `null`, `fiat_only` (crypto payment, commission 0) or `legacy_refund` (a payment marked refunded
-  before refunds were recorded individually — treated as one full refund on the sale's date).
-- `provider`: `stripe`, `paypal` or `crypto`.
+- `note`: `null` or `legacy_refund` (a payment marked refunded before refunds were recorded individually —
+  treated as one full refund on the sale's date). Treat any other value as informational.
+- `provider`: `stripe` or `paypal`.
 - Errors: `400` — `month must be YYYY-MM`, `format must be json, csv or pdf`, a `partnerRef` longer than 500
   characters; `401` / `403` as every API-key endpoint.
 

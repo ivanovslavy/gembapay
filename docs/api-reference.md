@@ -120,11 +120,8 @@ only so you can tell which endpoints are dashboard-only.
 | Sign-up, step 1 | `POST /api/auth/register/send-code` `{ email, password, companyName, turnstileToken }` | E-mails a 6-digit code (valid 5 minutes). The answer is the same whether or not the address already has an account; an existing account gets a "you already have an account" e-mail instead of a code. |
 | Sign-up, step 2 | `POST /api/auth/register/verify-code` `{ email, code }` | Creates the account with the e-mail **confirmed**. 3 wrong codes → 30 min block, 6 → 24 h. |
 | Old sign-up without a code | `POST /api/auth/register` | `410 {"code":"signup_requires_code"}` |
-| Sign-up with a wallet | `POST /api/auth/web3/register` | `410 {"code":"wallet_signup_closed"}` — a wallet never creates an account. |
 | Confirm the e-mail (older accounts) | `POST /api/auth/email/confirm/send`, `POST /api/auth/email/confirm/verify` `{ code }` | JWT. Code valid 10 minutes, a new one at most once a minute; 5 wrong entries void the code, 10 lock the step for 24 h. `GET /api/auth/me` returns `emailConfirmed` and `emailConfirmedAt`. |
 | Sign-in | `POST /api/auth/login` | With two-factor on: a challenge, then `POST /api/auth/login/2fa` (at most 5 wrong codes per challenge). A correct code e-mailed to the account's current address also confirms that address. |
-| Wallet sign-in | `POST /api/auth/web3/nonce` `{ walletAddress }`, then `POST /api/auth/web3/login` `{ walletAddress, signature, nonce }` | Open to every merchant (not tied to the cryptocurrency features). Works **only** for a wallet the merchant added in **Profile** to an account whose e-mail is confirmed; any other wallet → `403 {"code":"wallet_not_attached"}`. The nonce is single-use and valid 5 minutes. Two-factor applies. |
-| Add / remove a wallet | `POST /api/auth/link-wallet` `{ walletAddress, signature, nonce }`, `POST /api/auth/unlink-wallet` | JWT. Sign the message from `/api/auth/web3/nonce` with the wallet. Adding needs a confirmed e-mail (`409 {"code":"email_not_confirmed"}` otherwise); a wallet already used by another account is refused. A wallet that is the account's only way in (no password) cannot be removed until a password is set (`400 {"code":"wallet_only_login"}`). |
 | Forgot password, step 1 | `POST /api/auth/password/forgot` `{ email, turnstileToken }` | Always the same answer, whether or not the address has an account; only an existing account gets the 6-digit code (valid 10 minutes, a new one at most once a minute). |
 | Forgot password, step 2 | `POST /api/auth/password/reset` `{ email, code, newPassword, twoFactorCode? }` | New password: at least 8 characters. A wrong, expired or unknown code answers the same `400 {"code":"invalid_code"}`; 5 wrong entries void the code, 10 lock the reset for 24 h. With an **authenticator app** as two-factor, a correct e-mail code first answers `409 {"code":"second_factor_required"}` — send it again with `twoFactorCode` (app or backup code). On success every existing dashboard session is signed out, the account e-mail counts as **confirmed**, and a "your password was changed" e-mail is sent. Sign in again afterwards. |
 
@@ -151,7 +148,6 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 | `description` | string | no | Shown on the checkout. Default `Payment for <orderId>`. |
 | `expiresInMinutes` | integer | no | How long the request can be paid, **5 … 1440** minutes. Default `1440` (24 hours). |
 | `metadata` | object | no | Your own key/value data (e.g. a partner/affiliate reference) — stored with the order, sent to Stripe and PayPal, returned by the API and in webhooks, never shown to the customer. See [Metadata](#metadata). |
-| `splits` | array | no | Crypto only, **test networks only**: `[{ address, bps }]` — split the payment between recipients that have proven their address. See [Splits and payout addresses](#splits-and-payout-addresses-crypto-test-networks). |
 
 No other fields are read: there is **no** `customerEmail` or `returnUrl`/`successUrl`/`cancelUrl` parameter.
 By default a payment request **expires 24 hours** after creation — see [Expiry](#expiry).
@@ -190,7 +186,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 
 **Errors:** `400` `orderId and amount are required` · `Invalid amount - must be a positive number` ·
 `amount exceeds the maximum allowed (1,000,000)` · whole-unit currency message · `Currency conversion failed`
-(with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA` · `INVALID_SPLITS` · `SPLIT_RECIPIENT_NOT_VERIFIED` · `SPLITS_UNAVAILABLE`; `409 Order ID already exists`;
+(with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA`; `409 Order ID already exists`;
 `401`/`403` see [Authentication](#authentication-and-modes).
 
 ### Expiry
@@ -249,7 +245,6 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 | GembaPay | Stored with the payment request. Returned by [`GET /api/merchant/payment/:orderId`](#order-detail) and on every payment and dispute **webhook** as `payment.metadata` ([webhooks.md](webhooks.md#payment-metadata)). Shown in the dashboard on the transaction and as a column of the transactions CSV. **Never** returned by the public checkout endpoints. |
 | Stripe (card, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact, EPS, BLIK) | In the **metadata** of the Checkout Session and the PaymentIntent in your Stripe account. GembaPay's own keys (`orderId`, …) are kept next to yours. |
 | PayPal | In the order's **`custom_id`** (max. 127 characters): `<orderId>\|partnerRef=<value>` when you send `partnerRef`, otherwise `<orderId>\|key=value;key=value` with as many whole pairs as fit. Only values made of `A–Z a–z 0–9 . _ : -` are carried; when nothing fits, `custom_id` is just the `orderId` (as before). |
-| Crypto (where enabled for your account) | Stays in GembaPay only — nothing is written on-chain. |
 
 **Partner commission.** Two keys have a meaning in GembaPay's [partner statements](partner-statements.md):
 `partnerRef` (the partner's code) and `partnerFeeAmount` (the partner's commission for this order, a decimal
@@ -260,40 +255,6 @@ GembaTicket, for example, sends `source=gembaticket`, `partnerRef`, `partnerFeeP
 (the commission of the whole order), `eventId` and `ticketCount`.
 
 ---
-
-### Splits and payout addresses (crypto, test networks)
-
-> **Test networks only.** GembaPay protocol V2 runs on **Sepolia, BSC testnet and Amoy** (Amoy: stablecoins only), with a
-> test key and where cryptocurrency is enabled for your account. It is not on any mainnet; live crypto payments stay off.
-
-A crypto payment can be split between several recipients in the same on-chain transaction. Send `splits` with the
-payment request:
-
-```json
-{ "orderId": "ORDER-7", "amount": 20, "currency": "EUR",
-  "splits": [ { "address": "0x4f85F72Ec3439d5b0De431c1E06acf8a8A453635", "bps": 600 } ] }
-```
-
-- `bps` = share in basis points (1 bps = 0.01 %), a whole number 1 … 10000; at most 20 recipients, each once; the
-  GembaPay fee plus all shares ≤ 100 %. The rest goes to your own payout wallet. Card and PayPal ignore `splits`.
-- **Every recipient must have proven its address** (except your own linked wallet) — otherwise
-  `400 {"code":"SPLIT_RECIPIENT_NOT_VERIFIED"}`, also at checkout if the proof was revoked in the meantime.
-  `INVALID_SPLITS` = malformed; `SPLITS_UNAVAILABLE` = not a V2 network.
-- What was paid is in `payment.splits` (`[{ address, amount }]`, amounts in the token's smallest unit) on the
-  `payment.completed` webhook.
-
-**Proving a payout address** — a gas-free signature by the recipient's own wallet (EIP-712; a contract wallet such as
-Safe through EIP-1271, valid on the network it signed on only). An ordinary wallet's proof is valid on every network.
-
-| | Endpoint (API key) | |
-|---|---|---|
-| Sign link | `POST /api/v1/payout-addresses/challenges` `{ label?, expectedAddress? }` + `Idempotency-Key` | → `{ id, token, signUrl, expiresAt }`. Single use, 7 days. Send `signUrl` (`https://payment.gembapay.com/payout-proof/<token>`) to the recipient: they connect their wallet and sign. |
-| Portable proof | `GET /api/v1/payout-addresses/portable-template`, then `POST /api/v1/payout-addresses` `{ address, chainId, issuedAt, signature, label? }` + `Idempotency-Key` | For platforms: the recipient signs ONE statement that names no merchant (`PayoutWallet { wallet, statement, issuedAt }`, domain `GembaPay` / `1` / `chainId`) in your own UI; you register that signature with each merchant account you use. Valid one year from `issuedAt`. |
-| List | `GET /api/v1/payout-addresses` (`?includeRevoked=true`) | `{ data: [{ id, address, chainId (null = every network), kind: "eoa" \| "contract", label, verifiedAt, revokedAt }] }` |
-| Revoke | `DELETE /api/v1/payout-addresses/:id` | Splits to that address are refused from now on. |
-
-Errors: `bad_signature` (not that wallet's signature), `address_mismatch` (a pinned link used by another wallet),
-`proof_expired` (portable signature older than a year), `410` used/expired sign link, `403 crypto_not_enabled`.
 
 ## Checkout, redirect and what happens after payment
 
@@ -343,7 +304,6 @@ query string of `paymentUrl`.
     "description": "Order #12345",
     "customerEmail": null,
     "metadata": null,
-    "network": "ethereum",
     "paymentMode": "quote",
     "merchantAddress": null,
     "isTestMode": false,
@@ -366,20 +326,18 @@ query string of `paymentUrl`.
 - `currency` is always `USD` (the accounting currency); what you asked for is `amountOriginal` +
   `currencyOriginal`.
 - `payment` is `null` until the order is paid. `payment.txHash` is the provider's payment id
-  (Stripe PaymentIntent `pi_…`, or the PayPal capture id); `blockNumber` is `"0"` for card and PayPal.
+  (Stripe PaymentIntent `pi_…`, or the PayPal capture id); `blockNumber` is a legacy field and always reads `"0"`.
 - `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, `bancontact`, `eps`, `blik`, `card_present` (Tap to Pay with a
   contactless card), or `null` (PayPal, or a payment recorded before 2026-10-21).
-- `payment.provider` — how the payment itself was made: `stripe` (card, wallets, Revolut Pay, Bancontact, EPS, BLIK, Tap to Pay), `paypal`,
-  `crypto` (stablecoin gateway) or `gembapayeuro` (the euro token). `payment.network` — `stripe`, `paypal` or the chain
-  the crypto payment went through (e.g. `ethereum`, `polygon`, `sepolia`). Both since 2026-12-17; `null` for older
-  payments that did not record them. The order-level `network` is the network of the payment **request** (an API request
-  without one defaults to a chain), so decide card vs. crypto from `payment.provider`, never from `order.network`.
+- `payment.provider` — how the payment itself was made: `stripe` (card, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact, EPS, BLIK, Tap to Pay)
+  or `paypal`. `payment.network` — `stripe` or `paypal`. Both since 2026-12-17; `null` for older payments that did not
+  record them. Decide card vs. PayPal from `payment.provider`, never from the order-level `network`.
 - `metadata`: the [metadata](#metadata) you sent with the request (string values). For a payment-link
   checkout (no metadata of yours) it holds the link's checkout data (`customerName`, `phone`, `note`).
 - `customerEmail` is filled only for payment-link checkouts (the API does not take it).
-- `network`, `paymentMode` and `merchantAddress` are fields of the platform's crypto rail. For card
-  and PayPal orders `network` is **not** the provider (it reads `ethereum` for live and `sepolia` for
-  test requests) — use `payment.txHash` / the webhook's `paymentProvider` instead.
+- `network`, `paymentMode` and `merchantAddress` are legacy fields. For card and PayPal orders they hold
+  fixed placeholder values and do **not** name the provider — use `payment.provider` / the webhook's
+  `paymentProvider` instead. Ignore them.
 
 ### Status only
 
@@ -387,7 +345,7 @@ query string of `paymentUrl`.
 
 ```json
 { "success": true, "orderId": "ORDER-12345", "status": "completed", "amountUsd": "13.68",
-  "network": "ethereum", "completedAt": "2026-11-30T07:03:10.000Z", "isTestMode": false }
+  "completedAt": "2026-11-30T07:03:10.000Z", "isTestMode": false }
 ```
 
 **Status values** of a payment request: `pending` (not paid yet), `completed` (paid), `expired`
@@ -407,16 +365,15 @@ exposing your API key.
 {
   "status": "completed",
   "payment": {
-    "orderId": "ORDER-12345", "status": "completed", "network": "ethereum", "paymentMode": "quote",
+    "orderId": "ORDER-12345", "status": "completed", "paymentMode": "quote",
     "amountUsd": "13.68", "isTestMode": false, "completedAt": "2026-11-30T07:03:10.000Z",
     "expiresAt": "2026-12-01T06:58:53.500Z", "selectedMethod": "stripe"
-  },
-  "nftGiftEligible": false,
-  "nftGiftMinimum": 1
+  }
 }
 ```
 
-`selectedMethod` is `stripe` or `paypal` once the customer has paid (`null` before). The checkout page
+`selectedMethod` is `stripe` or `paypal` once the customer has paid (`null` before). Both status
+endpoints may also return the legacy `network` field and other legacy fields — ignore them. The checkout page
 itself reads `GET /api/customer/payment/:token` (public, non-sensitive fields only — no customer email);
 integrations do not need it.
 
@@ -843,7 +800,7 @@ The transaction list (`GET /api/merchant/transactions`) is a dashboard endpoint 
 
 Public helper endpoints (no auth) used by the checkout.
 
-- `GET /api/customer/currencies` → `{ "count": 70, "sources": { "chainlink": [ … ], "api": [ … ], "total": 70 }, "currencies": … }`.
+- `GET /api/customer/currencies` → `{ "count": 70, "sources": { … }, "currencies": … }`.
 - `GET /api/customer/rates` → `{ "base": "USD", "timestamp": 1764489600000, "rates": { … } }`.
 - `GET /api/customer/convert?amount=100&currency=EUR` — always **to USD**:
 

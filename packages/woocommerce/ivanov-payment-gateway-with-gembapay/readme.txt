@@ -4,7 +4,7 @@ Tags: woocommerce, payment gateway, apple pay, google pay, revolut pay
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.6.4
+Stable tag: 1.6.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,7 +21,7 @@ Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Ap
 * **Test mode** - Separate test and live API keys; test payments use the Stripe and PayPal sandboxes
 * **Block checkout** - Works with the WooCommerce Cart and Checkout blocks and the classic checkout
 * **Direct settlement** - Funds settle straight into your own Stripe or PayPal account
-* **Low fees** - 1% + €0.20 for cards and PayPal
+* **Low fees** - 1% + €0.20 per one-off payment for cards and PayPal; subscriptions 1% per billing cycle, no fixed part
 * **Refunds from WooCommerce** - Full and partial refunds with the standard Refund button
 * **Automatic order updates** - Paid, refunded, expired and disputed payments update the order through signed webhooks
 * **Payment method on the order** - The order note, thank-you page and emails show how the customer paid (card, Apple Pay, Google Pay, Revolut Pay, Bancontact, EPS, BLIK, PayPal)
@@ -87,6 +87,7 @@ Payments settle directly into your own connected Stripe or PayPal account. Gemba
 
 * Cards, Apple Pay, Google Pay, Revolut Pay, Bancontact, EPS, BLIK: 1% + €0.20 + Stripe fees
 * PayPal: 1% + €0.20 + PayPal fees
+* Subscriptions (Stripe or PayPal, set up in the GembaPay dashboard — not handled by this plugin): 1% per billing cycle, no fixed part, + Stripe / PayPal fees
 
 = How do refunds work? =
 
@@ -139,6 +140,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 4. Order details with transaction info
 
 == Changelog ==
+
+= 1.6.5 =
+* Texts: the fees now also state the subscription fee — 1% per billing cycle, no fixed part (one-off payments stay 1% + €0.20). No code change.
 
 = 1.6.4 =
 * Texts: the plugin author and the operator of the GembaPay API are named GEMBA LTD — the company's name in Latin script as entered in the Bulgarian Trade Register (03.12.2026). Same company, no code change.
@@ -198,6 +202,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.6.5 =
+Fee texts only. No settings change.
 
 = 1.6.4 =
 Company name in the texts only. No settings change.

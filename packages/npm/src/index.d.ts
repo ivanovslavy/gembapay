@@ -30,7 +30,7 @@ declare module 'gembapay' {
     /** Your own data (since 1.8.0): ≤ 20 keys [A-Za-z0-9_]{1,40}; string (≤ 500) / number / boolean values, stored as strings.
      *  Sent to Stripe (metadata) and PayPal (custom_id), returned in getPayment() and webhooks (payment.metadata). */
     metadata?: Record<string, string | number | boolean>;
-    /** Crypto only (since 1.9.0): split by share in basis points; recipients must have proven their address. Test networks only. */
+    /** Not offered to merchants; ignored for card and PayPal payments. */
     splits?: SplitRecipient[];
   }
 
@@ -62,7 +62,7 @@ declare module 'gembapay' {
     orderId: string;
     status: PaymentRequestStatus;
     amountUsd: string;
-    /** Field of the crypto rail — NOT the provider for card / PayPal orders (use getPayment() → payment.provider) */
+    /** Legacy field — a fixed placeholder for card / PayPal orders, NOT the provider (use getPayment() → payment.provider) */
     network: string | null;
     completedAt: string | null;
     isTestMode: boolean;
@@ -98,9 +98,9 @@ declare module 'gembapay' {
       blockNumber: string | null;
       status: string;
       paymentMethod: PaymentMethod | null;
-      /** Since 1.9.3 (API 2026-12-17): 'stripe', 'paypal' or the chain of a crypto payment (e.g. 'ethereum', 'sepolia'). null for older payments. */
+      /** Since 1.9.3 (API 2026-12-17): 'stripe' or 'paypal'. null for older payments. */
       network: string | null;
-      /** Since 1.9.3 (API 2026-12-17): how the payment was made. Decide card vs. crypto from this, never from the order-level `network`. */
+      /** Since 1.9.3 (API 2026-12-17): how the payment was made. Decide card vs. PayPal from this, never from the order-level `network`. */
       provider: PaymentProvider | null;
       confirmedAt: string;
     };
@@ -130,7 +130,7 @@ declare module 'gembapay' {
   export interface PaymentCompletedEvent extends WebhookEnvelope {
     event: 'payment.completed';
     payment: {
-      /** GembaPay's id of this payment — on every rail (card, PayPal, crypto) since 2026-12-08; before that crypto only */
+      /** GembaPay's id of this payment — for card and PayPal payments since 2026-12-08 */
       id: string;
       orderId: string;
       amount: number;
@@ -167,7 +167,7 @@ declare module 'gembapay' {
     currency: string;
     /** Negative for refunds */
     amount: number;
-    /** partnerFeeAmount (fiat only); negative for refunds; 0 for crypto */
+    /** partnerFeeAmount of a card or PayPal payment; negative for refunds */
     commission: number;
     feePercent: string | null;
     ticketCount: string | null;

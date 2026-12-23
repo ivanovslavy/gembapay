@@ -21,7 +21,7 @@ class GembaPayError extends Error {
 // Metadata rules — the same as the API (docs/api-reference.md#metadata); checked here so a mistake fails fast.
 const METADATA_RESERVED = ['orderId', 'merchantId', 'merchantEmail', 'feeRate', 'fixedFeeEur', 'feeInEur',
   'feeInPaymentCurrency', 'paymentCurrency', 'paymentAmount', 'gembapayRefundId', '__proto__', 'constructor', 'prototype'];
-// Split rules — the same as the API (docs/api-reference.md#splits)
+// Validation for the `splits` parameter (not offered to merchants; kept for compatibility)
 function splitsProblem(list) {
   if (!Array.isArray(list)) return 'splits must be an array of { address, bps }';
   if (list.length > 20) return 'at most 20 split recipients';
@@ -102,10 +102,8 @@ class GembaPay {
    * @param {Object} [params.metadata] - Your own key/value data (since 1.8.0), e.g. { partnerRef, partnerFeeAmount }:
    *   ≤ 20 keys (A-Z a-z 0-9 _, 1-40 chars), values string ≤ 500 chars / finite number / boolean (stored as strings).
    *   Passed to Stripe (metadata) and PayPal (custom_id), returned by getPayment() and in webhooks (payment.metadata).
-   * @param {Array<{address: string, bps: number}>} [params.splits] - Crypto only, since 1.9.0: split the payment between
-   *   recipients by share (bps = basis points, 1 bps = 0.01 %; fee + shares ≤ 100 %). Every address other than your own
-   *   linked wallet must first prove itself (createPayoutChallenge / registerPayoutAddress). GembaPay protocol V2 runs on
-   *   the TEST networks only (Sepolia, BSC testnet, Amoy) — use a test key; card and PayPal ignore the split.
+   * @param {Array<{address: string, bps: number}>} [params.splits] - Not offered to merchants; kept for compatibility.
+   *   Card and PayPal payments ignore it.
    * @returns {Promise<Object>} { success, orderId, paymentUrl, amountUsd, amountOriginal, currencyOriginal,
    *   exchangeRate (units of currencyOriginal per 1 USD), allowedMethods, expiresAt, metadata }.
    *   The request expires at expiresAt (24 h by default). The API has no return URL or customer email parameter.
@@ -136,12 +134,11 @@ class GembaPay {
     return this._request('POST', '/api/merchant/payment-request', body);
   }
 
-  // ── Payout addresses of split recipients (since 1.9.0, crypto, test networks) ──
-  // A split pays only addresses whose holder signed (gas-free EIP-712; a contract wallet via EIP-1271 on its own chain).
+  // ── Recipient addresses (since 1.9.0) — not offered to merchants; kept for compatibility ──
 
   /**
-   * A single-use sign link (7 days) for one recipient: send them signUrl; they connect their wallet and sign.
-   * @param {Object} [params] - { label, expectedAddress } (expectedAddress pins the link to one wallet)
+   * A single-use link (7 days) for one recipient.
+   * @param {Object} [params] - { label, expectedAddress }
    * @param {Object} [options] - { idempotencyKey }
    * @returns {Promise<Object>} { id, token, signUrl, label, expectedAddress, expiresAt }
    */
@@ -152,16 +149,16 @@ class GembaPay {
     return this._request('POST', '/api/v1/payout-addresses/challenges', body, { 'Idempotency-Key': idempotencyKey || crypto.randomUUID() });
   }
 
-  /** What a recipient signs for a portable proof (one signature usable with every merchant — for platforms). */
+  /** Template for registerPayoutAddress() (not offered to merchants; kept for compatibility). */
   async getPayoutTemplate() {
     return this._request('GET', '/api/v1/payout-addresses/portable-template');
   }
 
   /**
-   * Register a recipient's portable signature (collected in your own UI from getPayoutTemplate()).
-   * @param {Object} params - { address, chainId, issuedAt (unix seconds, ≤ 1 year old), signature, label? }
+   * Register a recipient address (not offered to merchants; kept for compatibility).
+   * @param {Object} params - { address, chainId, issuedAt (unix seconds), signature, label? }
    * @param {Object} [options] - { idempotencyKey }
-   * @returns {Promise<Object>} the proof { id, address, chainId (null = every chain), kind: 'eoa'|'contract', label, verifiedAt }
+   * @returns {Promise<Object>} { id, address, chainId, kind, label, verifiedAt }
    */
   async registerPayoutAddress({ address, chainId, issuedAt, signature, label } = {}, { idempotencyKey } = {}) {
     if (!address || !chainId || !issuedAt || !signature) throw new GembaPayError('address, chainId, issuedAt and signature are required', null, 'missing_param');
@@ -176,7 +173,7 @@ class GembaPay {
     return res.data || res;
   }
 
-  /** Revoke a proof: splits to that address are refused from now on, also for requests already created. */
+  /** Revoke a recipient address (not offered to merchants; kept for compatibility). */
   async revokePayoutAddress(id) {
     if (!id) throw new GembaPayError('id is required', null, 'missing_param');
     return this._request('DELETE', `/api/v1/payout-addresses/${encodeURIComponent(id)}`);
@@ -220,8 +217,8 @@ class GembaPay {
    * (The public /api/customer/payment endpoint is for the checkout page and omits customer PII.)
    * @param {string} orderId - Order identifier
    * @returns {Promise<Object>} The order (orderId, status, amountUsd, customerEmail, metadata, payment, …).
-   *   payment.provider ('stripe' | 'paypal' | 'crypto' | 'gembapayeuro') and payment.network ('stripe', 'paypal' or the
-   *   chain) describe the payment itself — decide card vs. crypto from payment.provider, not from the order's `network`.
+   *   payment.provider ('stripe' | 'paypal') and payment.network ('stripe' | 'paypal') describe the payment itself —
+   *   decide card vs. PayPal from payment.provider, not from the order's `network` (a legacy field).
    */
   async getPayment(orderId) {
     if (!orderId) throw new GembaPayError('orderId is required', null, 'missing_param');
@@ -233,8 +230,8 @@ class GembaPay {
    * Check payment status for one of YOUR orders (authenticated, ownership-scoped).
    * @param {string} orderId - Order identifier
    * @returns {Promise<Object>} { success, orderId, status, amountUsd, network, completedAt, isTestMode }.
-   *   status: 'pending' | 'completed' | 'expired' | 'refunded'. `network` belongs to the crypto rail and
-   *   is not the payment provider for card / PayPal orders — use getPayment() → payment.txHash, or the webhook.
+   *   status: 'pending' | 'completed' | 'expired' | 'refunded'. `network` is a legacy field (a fixed
+   *   placeholder for card / PayPal orders), not the payment provider — use getPayment() → payment.txHash, or the webhook.
    */
   async getPaymentStatus(orderId) {
     if (!orderId) throw new GembaPayError('orderId is required', null, 'missing_param');

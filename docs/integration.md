@@ -29,12 +29,9 @@ This guide walks you through integrating GembaPay into your website or applicati
 
 1. Visit https://merchant-dashboard.gembapay.com
 2. Create an account with your e-mail address: enter the 6-digit code we e-mail you — the account is
-   created with the e-mail **confirmed**. This is the only way to open an account (no sign-up by API call,
-   no sign-up with a crypto wallet). Accounts opened before 7 Dec 2026 see a **"Confirm your e-mail"** banner
+   created with the e-mail **confirmed**. This is the only way to open an account (no sign-up by API call). Accounts opened before 7 Dec 2026 see a **"Confirm your e-mail"** banner
    in the dashboard until they confirm their address with a code.
-3. Signing in: e-mail + password (plus your two-factor code if you turned it on). Once your e-mail is confirmed
-   you can also add a crypto wallet (e.g. MetaMask) in **Profile** and then sign in with it — you only sign a
-   message, no transaction and no fee. Only a wallet added this way can sign in.
+3. Signing in: e-mail + password (plus your two-factor code if you turned it on).
 4. **Forgot password?** on the sign-in page e-mails a 6-digit code (valid 10 minutes) to the account's address;
    enter it with your new password. With an authenticator app as two-factor, its code is needed too. All devices
    are signed out, and you get a "your password was changed" e-mail. Entering the code also confirms the e-mail.
@@ -248,7 +245,7 @@ Each cycle is charged automatically, without the customer approving each charge:
 - **Card (Stripe)** — Stripe's own subscription engine (**Stripe Billing**) stores the mandate, charges each cycle and retries failed payments.
 - **PayPal** — **GembaPay's billing engine** charges the customer's PayPal, which the customer saved **with you (on your PayPal account)** when subscribing. A trial saves the PayPal without charging; the first charge is at the end of the trial. As on card, the free trial is granted **once per e-mail address per plan** (since 2026-12-07 for PayPal too): an e-mail that has already subscribed to the plan, with either method, pays the first cycle at once. A failed cycle is retried after **1, 3 and 5 days**; after that the subscription is canceled and the saved PayPal removed. Every cycle is locked before it is charged, so it is never charged twice.
 
-The platform fee is taken at source on every cycle — Stripe's application fee, PayPal's platform fee — exactly as on a one-time payment. PayPal is offered on a plan only once you have connected PayPal with the permission to save payment methods (the dashboard asks you to reconnect otherwise).
+The platform fee for subscriptions (Stripe or PayPal) is **1% per billing cycle, with no fixed part**, taken at source on every cycle — Stripe's application fee, PayPal's platform fee. (One-off payments: 1% + €0.20.) PayPal is offered on a plan only once you have connected PayPal with the permission to save payment methods (the dashboard asks you to reconnect otherwise).
 
 ### Create a Plan
 
@@ -310,7 +307,7 @@ Cancellation is **cancel-at-period-end**: the subscription stays active until th
 
 ### Fees and Records
 
-- GembaPay's platform fee is collected on every billing cycle, automatically, as a Stripe application fee or a PayPal platform fee.
+- GembaPay's platform fee for subscriptions (Stripe or PayPal) is **1% per billing cycle, no fixed part** (one-off payments: 1% + €0.20). It is collected on every billing cycle, automatically, as a Stripe application fee or a PayPal platform fee.
 - Each successful billing cycle is recorded in the merchant's **Transactions** and fires the merchant's **`subscription.payment`** webhook. Subscriptions use dedicated `subscription.*` events with a flat payload (no `orderId`), **not** `payment.completed` — see [Webhooks](webhooks.md#subscription-events).
 
 ### For Developers
@@ -488,14 +485,14 @@ curl -H "Authorization: Bearer $GEMBAPAY_API_KEY" https://api.gembapay.com/api/m
 
 ```json
 { "success": true, "orderId": "ORDER-12345", "status": "completed", "amountUsd": "54.69",
-  "network": "ethereum", "completedAt": "2026-11-30T07:03:10.000Z", "isTestMode": false }
+  "completedAt": "2026-11-30T07:03:10.000Z", "isTestMode": false }
 ```
 
-`status` is `pending`, `completed`, `expired` or `refunded`. Ignore `network` for card/PayPal orders
-(it is a field of the crypto rail, not the provider). For the full record — the provider payment id
-(`payment.txHash`), how the customer paid (`payment.paymentMethod`) and the rail the payment itself went
-through (`payment.provider`: `stripe`, `paypal`, `crypto` or `gembapayeuro`; `payment.network`: `stripe`, `paypal` or the chain) — use
-`GET /api/merchant/payment/:orderId`. Decide card vs. crypto from `payment.provider`, never from the order-level `network`.
+`status` is `pending`, `completed`, `expired` or `refunded`. The response may also carry `network` — a legacy
+field; for card and PayPal orders it holds a fixed placeholder, so ignore it. For the full record — the provider
+payment id (`payment.txHash`), how the customer paid (`payment.paymentMethod`) and the provider of the payment
+(`payment.provider`: `stripe` or `paypal`) — use `GET /api/merchant/payment/:orderId`. Decide card vs. PayPal
+from `payment.provider`, never from the order-level `network`.
 
 ---
 

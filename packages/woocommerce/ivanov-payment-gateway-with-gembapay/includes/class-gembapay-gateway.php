@@ -19,6 +19,15 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	const REFUND_PENDING_TTL = 600;
 
 	/**
+	 * Secret settings and the wp-config.php constants that can hold them instead (since 1.6.6).
+	 */
+	const SECRET_CONSTANTS = array(
+		'api_key'        => 'GEMBAPAY_API_KEY',
+		'test_api_key'   => 'GEMBAPAY_TEST_API_KEY',
+		'webhook_secret' => 'GEMBAPAY_WEBHOOK_SECRET',
+	);
+
+	/**
 	 * API instances by mode.
 	 *
 	 * @var GembaPay_API[]
@@ -90,6 +99,14 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			$this->settings['api_key']      = '';
 		}
 
+		// Keys defined in wp-config.php win over the saved settings (they are then not stored in the database).
+		foreach ( self::SECRET_CONSTANTS as $field => $constant ) {
+			$value = self::secret_constant( $field );
+			if ( '' !== $value ) {
+				$this->{$field} = $value;
+			}
+		}
+
 		add_action( 'woocommerce_update_options_payment_gateways_' . $this->id, array( $this, 'process_admin_options' ) );
 		add_action( 'woocommerce_thankyou_' . $this->id, array( $this, 'thankyou_page' ) );
 		add_action( 'woocommerce_email_before_order_table', array( $this, 'email_instructions' ), 10, 3 );
@@ -129,19 +146,19 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			),
 			'test_api_key'    => array(
 				'title'       => __( 'Test API key', 'ivanov-payment-gateway-with-gembapay' ),
-				'type'        => 'password',
+				'type'        => 'gembapay_secret',
 				'description' => __( 'Starts with gembapay_test_. GembaPay dashboard → API Keys.', 'ivanov-payment-gateway-with-gembapay' ),
 				'default'     => '',
 			),
 			'api_key'         => array(
 				'title'       => __( 'Live API key', 'ivanov-payment-gateway-with-gembapay' ),
-				'type'        => 'password',
+				'type'        => 'gembapay_secret',
 				'description' => __( 'Starts with gembapay_live_ and works once your KYC is approved. To refund from WooCommerce, give the key (test and live) the "refunds:write" permission (GembaPay dashboard → API Keys → Permissions).', 'ivanov-payment-gateway-with-gembapay' ),
 				'default'     => '',
 			),
 			'webhook_secret'  => array(
 				'title'       => __( 'Webhook secret', 'ivanov-payment-gateway-with-gembapay' ),
-				'type'        => 'password',
+				'type'        => 'gembapay_secret',
 				'description' => __( 'GembaPay dashboard → Payment Settings → Webhook Settings (Generate; starts with whsec_). Choose the events on the dashboard\'s Webhooks page. The same secret signs test and live webhooks. After you rotate it, GembaPay keeps signing with the old one too for 24 hours — paste the new one here within that time.', 'ivanov-payment-gateway-with-gembapay' ),
 				'default'     => '',
 			),
@@ -183,6 +200,97 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	}
 
 	/**
+	 * Value of the wp-config.php constant for a secret setting, '' when not defined.
+	 *
+	 * @param string $field Field key (api_key, test_api_key, webhook_secret).
+	 * @return string
+	 */
+	public static function secret_constant( $field ) {
+		if ( ! isset( self::SECRET_CONSTANTS[ $field ] ) || ! defined( self::SECRET_CONSTANTS[ $field ] ) ) {
+			return '';
+		}
+		return trim( (string) constant( self::SECRET_CONSTANTS[ $field ] ) );
+	}
+
+	/**
+	 * Secret field (API keys, webhook secret): the saved value is never printed into the page (since 1.6.6).
+	 * The field stays empty; leaving it empty keeps the saved value, typing replaces it, the checkbox removes it.
+	 *
+	 * @param string $key  Field key.
+	 * @param array  $data Field data.
+	 * @return string
+	 */
+	public function generate_gembapay_secret_html( $key, $data ) {
+		$field_key = $this->get_field_key( $key );
+		$data      = wp_parse_args(
+			$data,
+			array(
+				'title'       => '',
+				'description' => '',
+				'desc_tip'    => false,
+			)
+		);
+		$constant  = self::secret_constant( $key );
+		$saved     = (string) $this->get_option( $key );
+
+		if ( '' !== $constant ) {
+			$placeholder = sprintf(
+				/* translators: %s: name of the PHP constant */
+				__( 'Set in wp-config.php (%s)', 'ivanov-payment-gateway-with-gembapay' ),
+				self::SECRET_CONSTANTS[ $key ]
+			);
+		} elseif ( '' !== $saved ) {
+			$placeholder = sprintf(
+				/* translators: %s: last four characters of the saved key */
+				__( 'Saved (ends in %s). Type a new value to replace it.', 'ivanov-payment-gateway-with-gembapay' ),
+				substr( $saved, -4 )
+			);
+		} else {
+			$placeholder = '';
+		}
+
+		ob_start();
+		?>
+		<tr valign="top">
+			<th scope="row" class="titledesc">
+				<label for="<?php echo esc_attr( $field_key ); ?>"><?php echo wp_kses_post( $data['title'] ); ?> <?php echo $this->get_tooltip_html( $data ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by WooCommerce. ?></label>
+			</th>
+			<td class="forminp">
+				<fieldset>
+					<legend class="screen-reader-text"><span><?php echo wp_kses_post( $data['title'] ); ?></span></legend>
+					<input class="input-text regular-input" type="password" autocomplete="new-password" name="<?php echo esc_attr( $field_key ); ?>" id="<?php echo esc_attr( $field_key ); ?>" value="" placeholder="<?php echo esc_attr( $placeholder ); ?>" <?php disabled( '' !== $constant ); ?> />
+					<?php if ( '' === $constant && '' !== $saved ) : ?>
+						<br><label for="<?php echo esc_attr( $field_key . '_clear' ); ?>"><input type="checkbox" name="<?php echo esc_attr( $field_key . '_clear' ); ?>" id="<?php echo esc_attr( $field_key . '_clear' ); ?>" value="1" /> <?php esc_html_e( 'Remove the saved value', 'ivanov-payment-gateway-with-gembapay' ); ?></label>
+					<?php endif; ?>
+					<?php echo $this->get_description_html( $data ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by WooCommerce. ?>
+				</fieldset>
+			</td>
+		</tr>
+		<?php
+		return ob_get_clean();
+	}
+
+	/**
+	 * Posted value of a secret field: empty keeps the saved value, unless "Remove" was ticked.
+	 * WooCommerce has checked the settings nonce and manage_woocommerce before it validates the fields.
+	 *
+	 * @param string $key   Field key.
+	 * @param mixed  $value Posted value.
+	 * @return string|null The new value, or null to keep the saved one.
+	 */
+	private function posted_secret( $key, $value ) {
+		$value = trim( sanitize_text_field( (string) $value ) );
+		if ( '' !== $value ) {
+			return $value;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified by WooCommerce (WC_Admin_Settings::save).
+		if ( ! empty( $_POST[ $this->get_field_key( $key ) . '_clear' ] ) ) {
+			return '';
+		}
+		return null;
+	}
+
+	/**
 	 * Validate the test key prefix (the backend decides the mode by the prefix).
 	 *
 	 * @param string $key   Field key.
@@ -190,7 +298,10 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	 * @return string
 	 */
 	public function validate_test_api_key_field( $key, $value ) {
-		$value = trim( sanitize_text_field( (string) $value ) );
+		$value = $this->posted_secret( $key, $value );
+		if ( null === $value ) {
+			return (string) $this->get_option( $key );
+		}
 		if ( '' !== $value && 0 !== strpos( $value, 'gembapay_test_' ) ) {
 			WC_Admin_Settings::add_error( __( 'GembaPay: the test API key must start with gembapay_test_. The previous value was kept.', 'ivanov-payment-gateway-with-gembapay' ) );
 			return (string) $this->get_option( $key );
@@ -206,7 +317,10 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	 * @return string
 	 */
 	public function validate_api_key_field( $key, $value ) {
-		$value = trim( sanitize_text_field( (string) $value ) );
+		$value = $this->posted_secret( $key, $value );
+		if ( null === $value ) {
+			return (string) $this->get_option( $key );
+		}
 		if ( '' === $value ) {
 			return $value;
 		}
@@ -230,7 +344,8 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	 * @return string
 	 */
 	public function validate_webhook_secret_field( $key, $value ) {
-		return trim( sanitize_text_field( (string) $value ) );
+		$value = $this->posted_secret( $key, $value );
+		return null === $value ? (string) $this->get_option( $key ) : $value;
 	}
 
 	/**
@@ -323,6 +438,10 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 		$order->update_meta_data( '_gembapay_order_id', $gembapay_order_id );
 		$order->update_meta_data( '_gembapay_order_ids', array_slice( array_values( array_unique( $all_ids ) ), -20 ) );
 		$order->update_meta_data( '_gembapay_mode', $mode );
+		// The mode of every attempt (since 1.6.6): an older test attempt paid after switching to live is recognised.
+		$modes                       = array_filter( (array) $order->get_meta( '_gembapay_order_modes' ) );
+		$modes[ $gembapay_order_id ] = $mode;
+		$order->update_meta_data( '_gembapay_order_modes', array_slice( $modes, -20, null, true ) );
 		$order->save();
 
 		/**

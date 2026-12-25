@@ -29,6 +29,12 @@ class GembaPay_Webhook {
 	const MAX_EVENT_IDS = 50;
 
 	/**
+	 * How long a delivery waits for another delivery of the same order to finish (seconds).
+	 * GembaPay retries a delivery that has not answered within 15 seconds, so two deliveries can overlap.
+	 */
+	const LOCK_WAIT = 10;
+
+	/**
 	 * Handle incoming webhook
 	 */
 	public static function handle() {
@@ -115,9 +121,23 @@ class GembaPay_Webhook {
 			return;
 		}
 
+		// One delivery at a time per order (since 1.6.6): a retried delivery that overlaps the first one
+		// waits for it, then sees the event as processed — a refund is never recorded twice.
+		$lock = self::lock_order( $order->get_id() );
+		if ( false === $lock ) {
+			self::log( 'Order ' . $order->get_id() . ' is busy with another GembaPay delivery — asked GembaPay to retry' );
+			self::send_response( 409, 'Busy, retry later' );
+			return;
+		}
+
+		// Fresh copy: the other delivery may have changed the order while we waited.
+		$order = wc_get_order( $order->get_id() );
+		$order->read_meta_data( true );
+
 		// At-least-once delivery: skip an event that was already processed for this order.
 		$seen = array_filter( (array) $order->get_meta( '_gembapay_event_ids' ) );
 		if ( '' !== $event_id && in_array( $event_id, $seen, true ) ) {
+			self::unlock_order( $lock );
 			self::send_response( 200, 'Already processed' );
 			return;
 		}
@@ -147,12 +167,48 @@ class GembaPay_Webhook {
 		}
 
 		if ( '' !== $event_id ) {
+			$order = wc_get_order( $order->get_id() );
+			$order->read_meta_data( true );
+			$seen   = array_filter( (array) $order->get_meta( '_gembapay_event_ids' ) );
 			$seen[] = $event_id;
 			$order->update_meta_data( '_gembapay_event_ids', array_slice( array_values( array_unique( $seen ) ), -self::MAX_EVENT_IDS ) );
 			$order->save();
 		}
 
+		self::unlock_order( $lock );
 		self::send_response( 200, 'OK' );
+	}
+
+	/**
+	 * Take the per-order lock (MySQL/MariaDB GET_LOCK: held by this database connection, released
+	 * automatically if the request dies, so a crash never leaves the order locked).
+	 *
+	 * @param int $order_id Order ID.
+	 * @return string|null|false Lock name; null when the database has no named locks (the delivery goes on unlocked); false when busy.
+	 */
+	private static function lock_order( $order_id ) {
+		global $wpdb;
+		// Lock names are server-wide: include the site's database and table prefix. At most 64 characters.
+		$name = 'gembapay_' . substr( md5( DB_NAME . '|' . $wpdb->prefix ), 0, 16 ) . '_' . absint( $order_id );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a lock, not data.
+		$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, self::LOCK_WAIT ) );
+		if ( null === $got || '' !== (string) $wpdb->last_error ) {
+			return null;
+		}
+		return '1' === (string) $got ? $name : false;
+	}
+
+	/**
+	 * Release the per-order lock.
+	 *
+	 * @param string|null $name Lock name from lock_order().
+	 */
+	private static function unlock_order( $name ) {
+		global $wpdb;
+		if ( is_string( $name ) && '' !== $name ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- a lock, not data.
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $name ) );
+		}
 	}
 
 	/**
@@ -165,7 +221,8 @@ class GembaPay_Webhook {
 	private static function handle_payment_completed( $order, $payment, $data ) {
 		$paid_id = sanitize_text_field( (string) $payment['orderId'] );
 
-		if ( $order->is_paid() ) {
+		// Paid already — or held because a payment arrived after the order had been cancelled (since 1.6.6).
+		if ( $order->is_paid() || ( $order->get_meta( '_gembapay_paid_after_cancel' ) && $order->has_status( 'on-hold' ) ) ) {
 			$first = $order->get_meta( '_gembapay_paid_order_id' );
 			if ( $first && $first !== $paid_id ) {
 				// The customer paid a second checkout of the same order (e.g. two tabs).
@@ -182,12 +239,17 @@ class GembaPay_Webhook {
 			return;
 		}
 
-		// A test payment must never complete a live order (and the other way round).
-		$order_mode = $order->get_meta( '_gembapay_mode' );
-		if ( isset( $data['testMode'] ) && $order_mode && ( (bool) $data['testMode'] ) !== ( 'test' === $order_mode ) ) {
+		// A test payment must never complete a live order (and the other way round). The mode is the one of the
+		// attempt that was paid (since 1.6.6; older orders only know the mode of the last attempt). A webhook
+		// without testMode is not trusted for an order whose mode is known.
+		$modes      = (array) $order->get_meta( '_gembapay_order_modes' );
+		$order_mode = isset( $modes[ $paid_id ] ) ? (string) $modes[ $paid_id ] : (string) $order->get_meta( '_gembapay_mode' );
+		if ( $order_mode && ( ! isset( $data['testMode'] ) || ( (bool) $data['testMode'] ) !== ( 'test' === $order_mode ) ) ) {
 			$order->update_status(
 				'on-hold',
-				__( 'GembaPay payment received, but its test/live mode does not match this order. Check before fulfilling.', 'ivanov-payment-gateway-with-gembapay' )
+				isset( $data['testMode'] )
+					? __( 'GembaPay payment received, but its test/live mode does not match this order. Check before fulfilling.', 'ivanov-payment-gateway-with-gembapay' )
+					: __( 'GembaPay payment received without its test/live mode, so it cannot be matched to this order. Check in the GembaPay dashboard before fulfilling.', 'ivanov-payment-gateway-with-gembapay' )
 			);
 			return;
 		}
@@ -216,10 +278,19 @@ class GembaPay_Webhook {
 
 		$paid_amount   = isset( $payment['amountOriginal'] ) ? (float) $payment['amountOriginal'] : ( isset( $payment['amount'] ) ? (float) $payment['amount'] : 0.0 );
 		$paid_currency = strtoupper( sanitize_text_field( isset( $payment['currencyOriginal'] ) ? (string) $payment['currencyOriginal'] : ( isset( $payment['currency'] ) ? (string) $payment['currency'] : '' ) ) );
-		$label         = GembaPay_Gateway::payment_method_label( $order );
+		// The amount actually charged, when GembaPay sends it (amountPaid / currencyPaid): it must cover the order too (since 1.6.6).
+		if ( isset( $payment['amountPaid'] ) && is_numeric( $payment['amountPaid'] ) ) {
+			$paid_amount = min( $paid_amount, (float) $payment['amountPaid'] );
+			if ( ! empty( $payment['currencyPaid'] ) && strtoupper( sanitize_text_field( (string) $payment['currencyPaid'] ) ) !== $paid_currency ) {
+				$paid_currency = strtoupper( sanitize_text_field( (string) $payment['currencyPaid'] ) );
+			}
+		}
+		$label = GembaPay_Gateway::payment_method_label( $order );
+		// Half of the smallest unit of the shop's prices (0.005 for 2 decimals, 0.0005 for 3).
+		$tolerance = 0.5 * pow( 10, -max( 0, (int) wc_get_price_decimals() ) );
 
 		// Never ship for less than the order total or in another currency.
-		if ( $paid_currency !== strtoupper( $order->get_currency() ) || $paid_amount + 0.01 < (float) $order->get_total() ) {
+		if ( $paid_currency !== strtoupper( $order->get_currency() ) || $paid_amount + $tolerance < (float) $order->get_total() ) {
 			$order->update_status(
 				'on-hold',
 				sprintf(
@@ -232,6 +303,26 @@ class GembaPay_Webhook {
 				)
 			);
 			self::log( 'Order ' . $order->get_id() . ' amount mismatch — on hold' );
+			return;
+		}
+
+		// Paid after the order was cancelled (e.g. expired, and the stock may be sold): hold it for the merchant
+		// instead of reviving it (since 1.6.6).
+		if ( $order->has_status( 'cancelled' ) ) {
+			$order->update_meta_data( '_gembapay_paid_after_cancel', 'yes' );
+			$order->set_transaction_id( $reference );
+			$order->save();
+			$order->update_status(
+				'on-hold',
+				sprintf(
+					/* translators: 1: amount, 2: currency, 3: provider reference */
+					__( 'GembaPay payment of %1$s %2$s received AFTER this order was cancelled (reference: %3$s). Check the stock, then set the order to Processing — or refund the payment.', 'ivanov-payment-gateway-with-gembapay' ),
+					$paid_amount,
+					$paid_currency,
+					$reference
+				)
+			);
+			self::log( 'Order ' . $order->get_id() . ' paid after cancellation — on hold' );
 			return;
 		}
 
@@ -284,6 +375,11 @@ class GembaPay_Webhook {
 			}
 		}
 
+		// Remember the refund id BEFORE recording it, so an overlapping delivery can never record it a second time.
+		$known[] = $id;
+		$order->update_meta_data( '_gembapay_refund_ids', array_values( array_unique( $known ) ) );
+		$order->save();
+
 		$reason = isset( $refund['reason'] ) && $refund['reason'] ? sanitize_text_field( $refund['reason'] ) : __( 'Refunded via GembaPay', 'ivanov-payment-gateway-with-gembapay' );
 		$wc     = null;
 		if ( $amount > 0 && $amount <= (float) $order->get_remaining_refund_amount() + 0.0001 ) {
@@ -298,9 +394,7 @@ class GembaPay_Webhook {
 			);
 		}
 
-		$known[] = $id;
-		$order   = wc_get_order( $order->get_id() ); // reload after the refund.
-		$order->update_meta_data( '_gembapay_refund_ids', array_values( array_unique( $known ) ) );
+		$order = wc_get_order( $order->get_id() ); // reload after the refund.
 		$order->add_order_note(
 			sprintf(
 				/* translators: 1: amount, 2: currency, 3: where the refund was made, 4: refund id */

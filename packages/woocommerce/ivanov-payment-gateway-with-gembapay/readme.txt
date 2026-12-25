@@ -4,7 +4,7 @@ Tags: woocommerce, payment gateway, apple pay, google pay, revolut pay
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.6.5
+Stable tag: 1.6.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -113,6 +113,10 @@ Yes. Every payment already carries `source`, `wcOrderId` and `wcOrderNumber` as 
 
 `partnerRef` and `partnerFeeAmount` feed the monthly partner statements in the GembaPay dashboard. Up to 20 keys (letters, digits, underscore) with text or number values; anything else is dropped.
 
+= Can I keep the keys out of the database? =
+
+Yes. Define `GEMBAPAY_API_KEY`, `GEMBAPAY_TEST_API_KEY` and/or `GEMBAPAY_WEBHOOK_SECRET` in wp-config.php; they then take the place of the values on the settings page. The settings page never shows a saved key, only its last four characters.
+
 = How do I rotate the webhook secret? =
 
 Rotate it in the GembaPay dashboard and paste the new secret into the plugin settings. For 24 hours GembaPay signs every webhook with both the new and the old secret, so nothing is lost while you switch.
@@ -140,6 +144,14 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 4. Order details with transaction info
 
 == Changelog ==
+
+= 1.6.6 =
+* Security: the API keys and the webhook secret are no longer printed into the settings page. The fields stay empty; leave one empty to keep the saved value, type to replace it, or tick "Remove the saved value". They can also be set in wp-config.php (GEMBAPAY_API_KEY, GEMBAPAY_TEST_API_KEY, GEMBAPAY_WEBHOOK_SECRET).
+* Security: deleting the plugin now removes its settings (API keys, webhook secret) from the database.
+* Test and live: the mode of every payment attempt is remembered, and a payment whose webhook does not say test or live puts the order on hold instead of completing it.
+* Refunds: overlapping deliveries of the same webhook are processed one after the other, so a refund is never recorded twice.
+* A payment that arrives after the order was cancelled puts the order on hold with a note (check the stock) instead of reviving it.
+* The amount check allows half of the smallest price unit (also correct for currencies with 3 decimals) and also checks the charged amount when GembaPay sends it.
 
 = 1.6.5 =
 * Texts: the fees now also state the subscription fee — 1% per billing cycle, no fixed part (one-off payments stay 1% + €0.20). No code change.
@@ -202,6 +214,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.6.6 =
+Security and webhook hardening. Your saved keys stay; the settings page no longer shows them.
 
 = 1.6.5 =
 Fee texts only. No settings change.

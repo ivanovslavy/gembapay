@@ -7,11 +7,11 @@
 ## Overview
 
 **Plugin:** Ivanov Payment Gateway with GembaPay — slug `ivanov-payment-gateway-with-gembapay`
-**Version:** 1.6.2 · WordPress 6.0+ (tested up to 7.1) · WooCommerce 7.0+ (tested up to 11.2) · PHP 8.0+
+**Version:** 1.6.6 · WordPress 6.0+ (tested up to 7.1) · WooCommerce 7.0+ (tested up to 11.2) · PHP 8.0+
 **Download:** [WordPress.org plugin directory](https://wordpress.org/plugins/ivanov-payment-gateway-with-gembapay/) or
 [gembapay.com/ivanov-payment-gateway-with-gembapay.zip](https://gembapay.com/ivanov-payment-gateway-with-gembapay.zip)
 
-> **Version note.** This page describes version **1.6.2** — the ZIP above and the source in
+> **Version note.** This page describes version **1.6.6** — the ZIP above and the source in
 > [`packages/woocommerce/`](../packages/woocommerce/). The WordPress.org directory can lag behind:
 > check the version it shows. Versions before 1.3.0 verify only the legacy signature and cannot
 > refund from WooCommerce; versions before 1.4.0 have a single API key field (no test/live switch).
@@ -84,6 +84,13 @@ WooCommerce → Settings → Payments → **GembaPay**:
 | Webhook URL | Shown on this page — copy it into the GembaPay dashboard |
 | Debug Log | Logs to WooCommerce → Status → Logs (source `gembapay`) |
 
+**Keys are never shown again (1.6.6).** The key and secret fields stay empty on the settings page (a saved value shows
+only its last four characters as a hint). Leave a field empty to keep the saved value, type to replace it, or tick
+*Remove the saved value*. Instead of the database, the keys can live in `wp-config.php`:
+`define( 'GEMBAPAY_API_KEY', '…' );`, `GEMBAPAY_TEST_API_KEY`, `GEMBAPAY_WEBHOOK_SECRET` — a defined constant takes the
+place of the setting. Deleting the plugin removes its settings (keys and secret) from the database; the GembaPay details
+on orders stay.
+
 A key with the wrong prefix for its field is refused on save. Refunds always use the key of the
 order's own mode (a test order with the test key, a live order with the live key). Stripe and/or
 PayPal must be connected in the GembaPay dashboard — also for test mode.
@@ -117,7 +124,9 @@ and change nothing. Details: [webhooks.md](webhooks.md).
 
 **Answers to GembaPay.** `200` once handled (also for duplicates, dashboard test events, subscription
 events and orders that are not from this shop — so GembaPay does not keep retrying them); `404` only
-when a `WC-…` order is not found (GembaPay retries); `401` for a bad signature or a missing webhook
+when a `WC-…` order is not found (GembaPay retries); `409` when another delivery for the same order is still being
+processed after 10 seconds (GembaPay retries; overlapping deliveries are handled one after the other, so a refund is
+never recorded twice); `401` for a bad signature or a missing webhook
 secret; `400` for an empty or non-JSON body.
 
 ---
@@ -126,7 +135,7 @@ secret; `400` for an empty or non-JSON body.
 
 | Event | Order |
 |-------|-------|
-| `payment.completed` | Paid → **Processing** (or Completed for orders without shippable items). Transaction ID, reference and payment method saved; note "GembaPay payment completed via Google Pay: 49.90 EUR …". If the amount or currency does not match the order → **On hold** with a note instead. |
+| `payment.completed` | Paid → **Processing** (or Completed for orders without shippable items). Transaction ID, reference and payment method saved; note "GembaPay payment completed via Google Pay: 49.90 EUR …". If the amount or currency does not match the order, the test/live mode of the paid attempt does not match (or the webhook does not say it) → **On hold** with a note instead. A payment that arrives after the order was **cancelled** → **On hold** with a note (check the stock) instead of reviving the order. |
 | `payment.refunded` | A WooCommerce refund record is created (unless the refund was made from this shop), plus a note. A full refund → **Refunded**. |
 | `payment.failed` | Note only — the customer can still pay until the request expires. |
 | `payment.expired` | Unpaid order → **Cancelled**. A paid order is never touched. |

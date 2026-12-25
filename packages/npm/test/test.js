@@ -74,6 +74,41 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
   });
   await test('webhookHandler: legacy-only → 401 by default', async () => { const r = await run({ 'x-gembapay-signature': legacy(SECRET) }); assert.strictEqual(r.status, 401); assert.strictEqual(r.got, null); });
 
+  // ── 1.9.8: seen(eventId), hidden key, https-only baseUrl ──
+  await test('webhookHandler: seen(eventId) true → 200 duplicate, handler not called', async () => {
+    let status = null, body2 = null, got = null, asked = null; const t = now();
+    const res = { status(c) { status = c; return this; }, json(j) { body2 = j; return this; } };
+    await client.webhookHandler(async (e) => { got = e; }, { seen: async (id) => { asked = id; return true; } })(req({ 'x-gembapay-signature-v2': `t=${t},v1=${v1(SECRET, t)}` }), res);
+    assert.strictEqual(status, 200); assert.strictEqual(got, null); assert.strictEqual(asked, 'evt_1'); assert.strictEqual(body2.duplicate, true);
+  });
+  await test('webhookHandler: seen(eventId) false → handler called', async () => {
+    let status = null, got = null; const t = now();
+    const res = { status(c) { status = c; return this; }, json() { return this; } };
+    await client.webhookHandler(async (e) => { got = e; }, { seen: () => false })(req({ 'x-gembapay-signature-v2': `t=${t},v1=${v1(SECRET, t)}` }), res);
+    assert.strictEqual(status, 200); assert.ok(got);
+  });
+  await test('webhookHandler: seen is not asked for a forged webhook', async () => {
+    let asked = false; let status = null;
+    const res = { status(c) { status = c; return this; }, json() { return this; } };
+    await client.webhookHandler(async () => {}, { seen: () => { asked = true; return true; } })(req({ 'x-gembapay-signature-v2': `t=${now()},v1=${'a'.repeat(64)}` }), res);
+    assert.strictEqual(status, 401); assert.strictEqual(asked, false);
+  });
+  await test('apiKey and webhookSecret are not printed by util.inspect / JSON.stringify, but still readable', () => {
+    const util = require('util');
+    const c = new GembaPay({ apiKey: 'gembapay_live_SECRETKEY123', webhookSecret: 'whsec_SECRETWH' });
+    for (const out of [util.inspect(c), JSON.stringify(c), String(Object.keys(c))]) {
+      assert.ok(!out.includes('SECRETKEY123') && !out.includes('SECRETWH'), out);
+    }
+    assert.strictEqual(c.apiKey, 'gembapay_live_SECRETKEY123'); assert.strictEqual(c.webhookSecret, 'whsec_SECRETWH');
+    c.apiKey = 'gembapay_live_other'; assert.strictEqual(c.apiKey, 'gembapay_live_other');
+  });
+  await test('baseUrl: http:// refused except localhost; https kept (trailing slash removed)', () => {
+    assert.throws(() => new GembaPay({ apiKey: 'gembapay_test_x', baseUrl: 'http://api.example.com' }), /https/);
+    assert.throws(() => new GembaPay({ apiKey: 'gembapay_test_x', baseUrl: 'not a url' }), GembaPayError);
+    assert.strictEqual(new GembaPay({ apiKey: 'gembapay_test_x', baseUrl: 'http://localhost:3000/' }).baseUrl, 'http://localhost:3000');
+    assert.strictEqual(new GembaPay({ apiKey: 'gembapay_test_x', baseUrl: 'https://api.example.com/' }).baseUrl, 'https://api.example.com');
+  });
+
   // ── API methods build the right requests (transport mocked) ──
   const calls = [];
   client._request = async (method, path, b, headers) => { calls.push({ method, path, b, headers }); return { refund: { id: 'r1' }, refunds: [], paymentLink: { id: 'l1' }, paymentLinks: [] }; };

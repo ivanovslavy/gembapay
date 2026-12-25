@@ -201,6 +201,14 @@ Which events you receive is set in the dashboard (Webhooks): `payment.completed`
 `subscription.*`. Every event has an `eventId` — process each one once. Payloads and handling advice for
 each event: [docs/webhooks.md](https://github.com/ivanovslavy/gembapay/blob/main/docs/webhooks.md).
 
+Since 1.9.8 `webhookHandler` takes an optional `seen(eventId, event)` callback: return `true` for an event you have
+already processed and the handler is skipped (GembaPay still gets `200`). Store the `eventId` in your handler once the
+event is processed:
+
+```javascript
+gembapay.webhookHandler(handleEvent, { seen: async (eventId) => db.webhookEvents.exists(eventId) });
+```
+
 ```javascript
 app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
   gembapay.webhookHandler(async (event) => {
@@ -423,7 +431,7 @@ app.listen(3000);
 | `verifyWebhookV2(rawBody, header, { toleranceSec }?)` | Verify `X-GembaPay-Signature-V2` |
 | `verifyWebhook(rawBody, signature)` | Verify the legacy signature |
 | `parseWebhook(req, { requireV2 }?)` | Parse & verify an Express request (Signature-V2 required by default) |
-| `webhookHandler(fn, { requireV2 }?)` | Express webhook middleware |
+| `webhookHandler(fn, { requireV2, seen }?)` | Express webhook middleware (`seen(eventId)` skips events already processed) |
 
 ## Fee Structure
 

@@ -1,5 +1,17 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.8 — 2026-12-25
+
+**Security** (from the 25.12.2026 audit; the public API is unchanged)
+- `apiKey` and `webhookSecret` are no longer enumerable: `console.log(gembapay)`, `util.inspect` and `JSON.stringify`
+  of the client do not print them (the inspect output shows only the key prefix). `gembapay.apiKey` can still be read
+  and set.
+- `baseUrl` must be `https://` (`http://` only for `localhost` / `127.0.0.1` / `::1`); anything else throws
+  `GembaPayError` with code `invalid_base_url`, because the API key is sent as a Bearer token.
+- `webhookHandler(fn, { seen })`: an optional `seen(eventId, event)` callback. Return `true` for an event that was
+  already processed: the handler is skipped and GembaPay gets `200` — a webhook replayed within the 5-minute signature
+  window, or delivered twice, is handled once.
+
 ## 1.9.7 — 2026-12-23
 
 **Changed** (metadata and type comments; no code change)

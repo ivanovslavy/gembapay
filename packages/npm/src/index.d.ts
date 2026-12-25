@@ -4,7 +4,7 @@ declare module 'gembapay' {
     apiKey: string;
     /** Webhook signing secret */
     webhookSecret?: string;
-    /** Custom base URL */
+    /** Custom base URL — must be https:// (http:// only for localhost) */
     baseUrl?: string;
     /** Request timeout in ms (default: 30000) */
     timeout?: number;
@@ -534,7 +534,8 @@ declare module 'gembapay' {
     parseWebhook(req: { headers: Record<string, string | undefined>; body: any; rawBody?: any }, options?: { requireV2?: boolean }): WebhookEvent;
 
     /** Express middleware for webhook handling (mount with express.raw); requireV2 defaults to true */
-    webhookHandler(handler: (event: WebhookEvent) => Promise<void>, options?: { requireV2?: boolean }): (req: any, res: any) => Promise<void>;
+    /** seen (since 1.9.8): return true for an eventId you already processed — the handler is skipped and GembaPay gets 200 */
+    webhookHandler(handler: (event: WebhookEvent) => Promise<void>, options?: { requireV2?: boolean; seen?: (eventId: string, event: WebhookEvent) => boolean | Promise<boolean> }): (req: any, res: any) => Promise<void>;
   }
 
   export default GembaPay;

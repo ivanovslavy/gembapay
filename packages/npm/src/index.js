@@ -6,6 +6,21 @@ const crypto = require('crypto');
 const BASE_URL = 'https://api.gembapay.com';
 const VERSION = require('../package.json').version;
 const SIGNATURE_TOLERANCE_SEC = 300;
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+// The API key is sent as a Bearer token: refuse a base URL that is not HTTPS (localhost excepted, for tests).
+function checkBaseUrl(baseUrl) {
+  let u;
+  try { u = new URL(baseUrl); } catch { throw new GembaPayError('baseUrl must be a valid URL', null, 'invalid_base_url'); }
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname))) {
+    throw new GembaPayError('baseUrl must start with https:// (http:// only for localhost)', null, 'invalid_base_url');
+  }
+  return baseUrl.replace(/\/$/, '');
+}
+
+function mask(secret) {
+  return secret ? `${String(secret).slice(0, 14)}…(hidden)` : secret;
+}
 
 class GembaPayError extends Error {
   constructor(message, statusCode, code, body) {
@@ -82,9 +97,11 @@ class GembaPay {
       throw new GembaPayError('API key is required. Get yours at https://merchant-dashboard.gembapay.com (API Keys)', null, 'missing_api_key');
     }
 
-    this.apiKey = apiKey;
-    this.webhookSecret = webhookSecret || null;
-    this.baseUrl = (baseUrl || BASE_URL).replace(/\/$/, '');
+    // Not enumerable (since 1.9.8): console.log / util.inspect / JSON.stringify of the client never print them.
+    // Reading and setting gembapay.apiKey / gembapay.webhookSecret works as before.
+    Object.defineProperty(this, 'apiKey', { value: apiKey, writable: true, configurable: true, enumerable: false });
+    Object.defineProperty(this, 'webhookSecret', { value: webhookSecret || null, writable: true, configurable: true, enumerable: false });
+    this.baseUrl = checkBaseUrl(baseUrl || BASE_URL);
     this.timeout = timeout || 30000;
     this.isTestMode = apiKey.startsWith('gembapay_test_');
   }
@@ -353,10 +370,17 @@ class GembaPay {
    * @param {Function} handler - async function(event) called on valid webhooks
    * @returns {Function} Express middleware
    */
+  // options.seen (since 1.9.8): optional (eventId, event) => boolean | Promise<boolean>. Return true for an event you have
+  // already processed: the handler is skipped and GembaPay gets 200, so a replayed or re-delivered webhook is handled once.
   webhookHandler(handler, options = {}) {
+    const { seen, ...parseOptions } = options || {};
     return async (req, res) => {
       try {
-        const event = this.parseWebhook(req, options);
+        const event = this.parseWebhook(req, parseOptions);
+        if (typeof seen === 'function' && event && event.eventId && await seen(event.eventId, event)) {
+          res.status(200).json({ received: true, duplicate: true });
+          return;
+        }
         await handler(event);
         res.status(200).json({ received: true });
       } catch (err) {
@@ -539,6 +563,12 @@ class GembaPay {
     if (!subscriptionId) throw new GembaPayError('subscriptionId is required', null, 'missing_param');
     return this._request('POST', `/api/subscriptions/subscribers/${encodeURIComponent(subscriptionId)}/change-plan/cancel`,
       {}, { 'Idempotency-Key': idempotencyKey || crypto.randomUUID() });
+  }
+
+  // console.log(gembapay) / util.inspect: the key and the secret are shown masked (since 1.9.8).
+  [Symbol.for('nodejs.util.inspect.custom')]() {
+    return { apiKey: mask(this.apiKey), webhookSecret: this.webhookSecret ? '(hidden)' : null,
+      baseUrl: this.baseUrl, timeout: this.timeout, isTestMode: this.isTestMode };
   }
 
   // ── Internal ─────────────────────────────────────────

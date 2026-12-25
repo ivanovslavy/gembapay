@@ -166,6 +166,9 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }), (req, 
 The npm SDK does all of this for you: `gembapay.webhookHandler(fn)` / `gembapay.parseWebhook(req)`
 verify V2 (legacy only when no V2 header is present), and `gembapay.verifyWebhookV2(rawBody, header)`
 checks a header directly; `verifyWebhook(...)` is the **legacy** check (see the [SDK README](../packages/npm/README.md)).
+Since 1.9.8, `webhookHandler(fn, { seen })` takes an optional `seen(eventId, event)` callback: return `true` for an
+`eventId` you have already processed and `fn` is skipped (GembaPay still gets `200`). The PHP SDK (1.4.6) has the same
+as `$gembapay->handleWebhook($handler, $seen)` / `processWebhook($rawBody, $headers, $handler, $seen)`.
 
 #### Python (Flask)
 

@@ -215,7 +215,7 @@ Details: [integration guide](docs/integration.md).
 
 | Package                                      | Location                    |
 | -------------------------------------------- | --------------------------- |
-| Node.js SDK — npm package [`gembapay`](https://www.npmjs.com/package/gembapay) 1.9.10 | [`packages/npm/`](packages/npm/) |
+| Node.js SDK — npm package [`gembapay`](https://www.npmjs.com/package/gembapay) 1.9.11 | [`packages/npm/`](packages/npm/) |
 | PHP SDK — Composer package [`gembapay/gembapay-php`](https://packagist.org/packages/gembapay/gembapay-php) 1.4.7 | [`ivanovslavy/gembapay-php`](https://github.com/ivanovslavy/gembapay-php) |
 | WooCommerce plugin 1.6.7 — [WordPress.org](https://wordpress.org/plugins/ivanov-payment-gateway-with-gembapay/) | [`packages/woocommerce/`](packages/woocommerce/) |
 | GembaPay Tap 0.3.7 — Android app for Tap to Pay | [Releases](https://github.com/ivanovslavy/gembapay/releases) (tag `tap-android-v…`) · [guide](docs/tap-to-pay.md) |

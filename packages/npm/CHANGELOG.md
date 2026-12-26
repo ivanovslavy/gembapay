@@ -1,5 +1,11 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.10 — 2026-12-26
+
+**Types**
+- `Refund.source` can be `'system'`: GembaPay refunded an extra card/PayPal payment that a payment link could not
+  take (a second payment on a one-off link, or one over `maxTotalAmount`), followed by `payment.refunded`. No code change.
+
 ## 1.9.9 — 2026-12-26
 
 **Added** (from the 26.12.2026 audit)

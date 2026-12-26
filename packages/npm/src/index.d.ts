@@ -219,7 +219,8 @@ declare module 'gembapay' {
     currency: string;
     status: 'succeeded' | 'pending' | 'failed';
     reason: string | null;
-    source: 'api' | 'dashboard' | 'provider';
+    /** 'system': GembaPay refunded it on its own — an extra payment a payment link could not take (since 26.12.2026) */
+    source: 'api' | 'dashboard' | 'provider' | 'system';
     provider: 'stripe' | 'paypal';
     providerRefundId: string | null;
     failureCode: RefundFailureCode | null;

@@ -7,18 +7,19 @@
 ## Overview
 
 **Plugin:** Ivanov Payment Gateway with GembaPay — slug `ivanov-payment-gateway-with-gembapay`
-**Version:** 1.6.6 · WordPress 6.0+ (tested up to 7.1) · WooCommerce 7.0+ (tested up to 11.2) · PHP 8.0+
+**Version:** 1.6.7 · WordPress 6.0+ (tested up to 7.2) · WooCommerce 7.0+ (tested up to 11.4) · PHP 8.0+
 **Download:** [WordPress.org plugin directory](https://wordpress.org/plugins/ivanov-payment-gateway-with-gembapay/) or
-[gembapay.com/ivanov-payment-gateway-with-gembapay.zip](https://gembapay.com/ivanov-payment-gateway-with-gembapay.zip)
+[gembapay.com/ivanov-payment-gateway-with-gembapay-1.6.7.zip](https://gembapay.com/ivanov-payment-gateway-with-gembapay-1.6.7.zip)
+(every release has its version in the file name; the old address without a version redirects to the newest one)
 
-> **Version note.** This page describes version **1.6.6** — the ZIP above and the source in
+> **Version note.** This page describes version **1.6.7** — the ZIP above and the source in
 > [`packages/woocommerce/`](../packages/woocommerce/). The WordPress.org directory can lag behind:
 > check the version it shows. Versions before 1.3.0 verify only the legacy signature and cannot
 > refund from WooCommerce; versions before 1.4.0 have a single API key field (no test/live switch).
 
 The plugin adds GembaPay as a WooCommerce payment method. The customer pays on the hosted GembaPay
 checkout by card, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact, EPS, BLIK or PayPal; signed webhooks keep the WooCommerce order up
-to date — paid, refunded, expired, disputed.
+to date — paid, refunded, expired, disputed, refund failed.
 
 ---
 
@@ -92,15 +93,16 @@ place of the setting. Deleting the plugin removes its settings (keys and secret)
 on orders stay.
 
 A key with the wrong prefix for its field is refused on save. Refunds always use the key of the
-order's own mode (a test order with the test key, a live order with the live key). Stripe and/or
+mode of the payment attempt that was **paid** (a test payment with the test key, a live one with the live key — also
+when a later attempt of the same order used the other mode, since 1.6.7). Stripe and/or
 PayPal must be connected in the GembaPay dashboard — also for test mode.
 
 In the **GembaPay dashboard**:
 
 1. **Settings → Webhook Settings:** paste the Webhook URL from the plugin page, save, copy the secret
    into the plugin.
-2. **Webhooks:** switch on `payment.refunded`, `payment.expired`, `dispute.created`, `dispute.closed`
-   (`payment.completed` is always on; `payment.failed` is optional — it only adds a note).
+2. **Webhooks:** switch on `payment.refunded`, `payment.refund_failed`, `payment.expired`, `dispute.created`,
+   `dispute.closed` (`payment.completed` is always on; `payment.failed` is optional — it only adds a note).
 3. **API Keys → Permissions:** give the keys **`refunds:write`** if you want to refund from WooCommerce.
 
 ---
@@ -123,8 +125,8 @@ legacy `X-GembaPay-Signature` is refused, unless a site explicitly opts in with 
 and change nothing. Details: [webhooks.md](webhooks.md).
 
 **Answers to GembaPay.** `200` once handled (also for duplicates, dashboard test events, subscription
-events and orders that are not from this shop — so GembaPay does not keep retrying them); `404` only
-when a `WC-…` order is not found (GembaPay retries); `409` when another delivery for the same order is still being
+events, orders that are not from this shop and, since 1.6.7, orders that were deleted — so GembaPay does not keep
+retrying them); `404` only when a `WC-…` order exists but does not know that GembaPay order ID (GembaPay retries); `409` when another delivery for the same order is still being
 processed after 10 seconds (GembaPay retries; overlapping deliveries are handled one after the other, so a refund is
 never recorded twice); `401` for a bad signature or a missing webhook
 secret; `400` for an empty or non-JSON body.
@@ -135,22 +137,33 @@ secret; `400` for an empty or non-JSON body.
 
 | Event | Order |
 |-------|-------|
-| `payment.completed` | Paid → **Processing** (or Completed for orders without shippable items). Transaction ID, reference and payment method saved; note "GembaPay payment completed via Google Pay: 49.90 EUR …". If the amount or currency does not match the order, the test/live mode of the paid attempt does not match (or the webhook does not say it) → **On hold** with a note instead. A payment that arrives after the order was **cancelled** → **On hold** with a note (check the stock) instead of reviving the order. |
-| `payment.refunded` | A WooCommerce refund record is created (unless the refund was made from this shop), plus a note. A full refund → **Refunded**. |
+| `payment.completed` | Paid → **Processing** (or Completed for orders without shippable items). Transaction ID, reference, payment method and the **charge currency/amount** saved; note "GembaPay payment completed via Google Pay: 49.90 EUR …" (plus the charged EUR amount when PayPal charged another currency). If the amount or currency does not match the order (also the charged `amountPaid`, compared only in the order currency), the test/live mode of the paid attempt does not match (or the webhook does not say it) → **On hold** with a note instead. A payment that arrives after the order was **cancelled** → **On hold** with a note (check the stock) instead of reviving the order. A second payment for an order that was already paid — also one now on hold (dispute) or refunded — only adds a note (refund the duplicate in the GembaPay dashboard). |
+| `payment.refunded` | A WooCommerce refund record is created (unless the refund was made from this shop), plus a note. A full refund → **Refunded**. A refund in another currency than the order (a RON order PayPal charged in EUR): the whole payment refunded → the rest of the order is recorded; a partial one → a note only (record it with *Refund manually*). |
+| `payment.refund_failed` | Since 1.6.7: a note that the refund **failed** at Stripe/PayPal and the money did not reach the customer (with the reason code). The order status and the WooCommerce refund record are not changed — refund again or contact the customer. |
 | `payment.failed` | Note only — the customer can still pay until the request expires. |
 | `payment.expired` | Unpaid order → **Cancelled**. A paid order is never touched. |
 | `dispute.created` | Processing / Completed order → **On hold** with a note; reply in your Stripe / PayPal account. |
 | `dispute.closed` | Won → previous status restored. Lost → note (the money went back to the customer). |
 
-Each event is processed once per order (by `eventId`).
+Each event is processed once per order (by `eventId`). Refunds, failed refunds and disputes of a payment attempt that
+is **not** the one that paid the order (e.g. a duplicate payment from a second browser tab that you refunded in the
+GembaPay dashboard) only add a note — the order is not marked refunded or put on hold (since 1.6.7).
 
 ---
 
 ## Refunds
 
 Use the standard **Refund** button on the order (full or partial amount). The plugin calls
-`POST /api/v1/refunds` with an `Idempotency-Key`, so a retried request cannot refund twice. The money
-goes back to the customer's card / PayPal; the order gets a note with the GembaPay refund ID.
+`POST /api/v1/refunds` with the **currency the customer was charged in** and an `Idempotency-Key` (unique per shop;
+reused only to retry a refund whose outcome is unknown), so a retried request cannot refund twice. The money
+goes back to the customer's card / PayPal; the order gets a note with the GembaPay refund ID. A refund the provider has
+not confirmed yet says *pending* in its note; if it fails later, `payment.refund_failed` adds a note.
+
+**Orders charged in another currency (1.6.7).** PayPal does not accept every currency: an order in such a currency
+(e.g. RON) is charged in EUR, and GembaPay refunds in EUR. Such an order can be refunded **in full** from WooCommerce
+(GembaPay refunds everything left); a **partial** refund is refused with an explanation — make it in the GembaPay
+dashboard in EUR and record it on the order with *Refund manually*. Up to 1.6.6 the plugin sent the RON amount, which
+was refunded as EUR (about five times too much); GembaPay now refuses that request (`currency_required`).
 
 If the API key lacks `refunds:write`, WooCommerce shows: *"Refund not allowed: give your GembaPay API
 key the "refunds:write" permission …"* — add it in GembaPay dashboard → API Keys → Permissions.
@@ -164,15 +177,18 @@ Refunds made outside WooCommerce (GembaPay dashboard, Stripe Dashboard, PayPal) 
 
 | Meta key | Content |
 |----------|---------|
-| `_gembapay_order_id` | GembaPay order ID of the latest payment attempt (`WC-<order>-<time>`) |
+| `_gembapay_order_id` | GembaPay order ID of the latest payment attempt (`WC-<order>-<time>-<random>` since 1.6.7, `WC-<order>-<time>` before) |
 | `_gembapay_order_ids` | All GembaPay order IDs the order had |
 | `_gembapay_paid_order_id` | The GembaPay order ID that was actually paid (used for refunds) |
-| `_gembapay_mode` | `test` or `live` |
+| `_gembapay_paid` | `yes` once a payment completed the order (1.6.7) |
+| `_gembapay_charge_currency` / `_gembapay_charge_amount` | What the customer was charged (refunds are made in this currency; 1.6.7) |
+| `_gembapay_mode` / `_gembapay_order_modes` | `test` or `live` — of the last attempt / of every attempt |
 | `_gembapay_expires_at` | When the GembaPay payment request expires (Unix time) |
 | `_gembapay_reference` | Provider payment ID (Stripe `pi_…` / PayPal capture ID); also the WooCommerce transaction ID |
 | `_gembapay_payment_method` | `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, `bancontact`, `eps`, `blik` (empty for PayPal) |
 | `_gembapay_provider` / `_gembapay_network` | `stripe` / `paypal` |
 | `_gembapay_refund_ids` | GembaPay refund IDs already recorded |
+| `_gembapay_failed_refund_ids` | GembaPay refund IDs whose failure was noted (1.6.7) |
 | `_gembapay_dispute_id` | Last dispute ID |
 | `_gembapay_event_ids` | Last processed webhook event IDs |
 
@@ -211,7 +227,8 @@ is cancelled when it expires.
 |---------|-------|
 | Order stays "Pending payment" after paying | Is the Webhook URL in the GembaPay dashboard exactly the one on the plugin page? GembaPay dashboard → Webhooks → Delivery log shows each attempt and your shop's answer. |
 | Delivery log shows 401 | Webhook Secret in the plugin ≠ the one in GembaPay; or the server clock is more than 5 minutes off (use NTP). |
-| Delivery log shows 404 | The order was deleted, or the URL points to another site. |
+| Delivery log shows 404 | The URL points to another site, or the order does not know that payment (a deleted order is answered 200 since 1.6.7). |
+| Refund refused: "This order is in RON, but the customer was charged … EUR" | PayPal charged another currency; refund in full here, or partially in the GembaPay dashboard (see [Refunds](#refunds)). |
 | Refunds/disputes do not appear on orders | Switch those events on in GembaPay dashboard → Webhooks. |
 | Refund button error about `refunds:write` | Add the permission to the API key. |
 

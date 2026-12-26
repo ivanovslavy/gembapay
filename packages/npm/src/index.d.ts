@@ -42,6 +42,9 @@ declare module 'gembapay' {
   export interface PaymentResponse {
     success: true;
     orderId: string;
+    /** Short payment reference for people: 'GP-' + 8 characters from 23456789ABCDEFGHJKMNPQRSTUVWXYZ, e.g. 'GP-7K2M9QXA'
+     *  (since API 2026-12-27). Shown on the customer's receipt; orderId stays the id of the order. */
+    shortRef?: string;
     /** Send the customer here as-is (redirect or new tab; it cannot be framed) */
     paymentUrl: string;
     /** Decimal string, e.g. "13.68" */
@@ -73,6 +76,8 @@ declare module 'gembapay' {
 
   export interface Order {
     orderId: string;
+    /** Short payment reference the customer sees, e.g. 'GP-7K2M9QXA' (since API 2026-12-27) */
+    shortRef?: string | null;
     status: PaymentRequestStatus;
     amountUsd: string;
     amountOriginal: string | null;
@@ -134,6 +139,8 @@ declare module 'gembapay' {
       /** GembaPay's id of this payment — for card and PayPal payments since 2026-12-08 */
       id: string;
       orderId: string;
+      /** Short payment reference the customer sees, e.g. 'GP-7K2M9QXA' (since API 2026-12-27; additive — orderId stays the id). null when the payment has no payment request (e.g. a subscription renewal). */
+      shortRef?: string | null;
       amount: number;
       currency: string;
       amountOriginal?: number | null;
@@ -234,6 +241,8 @@ declare module 'gembapay' {
 
   interface PaymentSummary {
     orderId: string;
+    /** Short payment reference the customer sees, e.g. 'GP-7K2M9QXA' (since API 2026-12-27; additive — orderId stays the id). null when the payment has no payment request (e.g. a subscription renewal). */
+    shortRef?: string | null;
     amount: number;
     currency: string;
     paymentProvider: 'stripe' | 'paypal' | string;
@@ -266,6 +275,8 @@ declare module 'gembapay' {
     event: 'payment.failed';
     payment: {
       orderId: string;
+      /** Short payment reference, e.g. 'GP-7K2M9QXA', or null (since API 2026-12-27) */
+      shortRef?: string | null;
       amount: number;
       currency: string;
       paymentProvider: 'stripe' | 'paypal' | string;
@@ -281,7 +292,7 @@ declare module 'gembapay' {
 
   export interface PaymentExpiredEvent extends WebhookEnvelope {
     event: 'payment.expired';
-    payment: { orderId: string; amount: number; currency: string; status: 'expired'; expiresAt: string; metadata?: Metadata | null };
+    payment: { orderId: string; /** e.g. 'GP-7K2M9QXA', or null (since API 2026-12-27) */ shortRef?: string | null; amount: number; currency: string; status: 'expired'; expiresAt: string; metadata?: Metadata | null };
   }
 
   export interface Dispute {
@@ -514,6 +525,7 @@ declare module 'gembapay' {
     | 'provider_auth_error' | 'provider_not_configured' | 'provider_unavailable' | 'provider_declined' | 'provider_error'
     | 'auth_unavailable' | 'session_missing' | 'session_invalid' | 'session_2fa_pending' | 'session_account_inactive' | 'session_ended'
     | 'AMOUNT_TOO_LARGE' | 'currency_conversion_failed' | 'read_only_failover' | 'customer_unreachable' | 'consent_email_failed'
+    | 'currency_retired' | 'too_many_decimals'
     | 'missing_param' | 'invalid_param' | 'invalid_base_url' | 'invalid_signature' | 'network_error' | 'timeout' | 'http_error' | 'parse_error'
     | (string & {});
 

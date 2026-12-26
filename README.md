@@ -59,9 +59,11 @@ account**. GEMBA LTD never holds, controls, or has access to merchant or custome
 
 **Merchant Tools**
 
-- Dashboard with transaction analytics and CSV export (amount in EUR, charged amount and currency, status in the dashboard language)
+- Dashboard with transaction analytics and CSV export (amount in EUR, charged amount and currency, status in the dashboard language, payment reference)
 - API key management
-- Webhook configuration with signed events
+- Webhooks on one dashboard page — endpoint, signing secret, events, test sends and the delivery log; signed events
+- Short payment reference for every payment request (`GP-7K2M9QXA`) — on the customer's receipt, searchable in the
+  dashboard, in the API and in webhooks (`shortRef`); your `orderId` stays the id
 - Multi-currency pricing (70 currencies)
 - Real-time payment notifications
 - Two-factor authentication for dashboard login (authenticator app or email code)
@@ -77,7 +79,7 @@ account**. GEMBA LTD never holds, controls, or has access to merchant or custome
 - TLS everywhere, HSTS (one year, all subdomains), strict security headers; a per-response nonce Content Security Policy on gembapay.com
 - Origin servers accept traffic only from Cloudflare, authenticated with GembaPay's own client certificate (Authenticated Origin Pulls)
 - Dashboard sign-in: optional 2FA; a password found in known data breaches (Cloudflare leaked-credentials check) requires an e-mailed one-time code
-- Re-authentication (current password + 2FA code) for connecting Stripe/PayPal, webhook, API-key and payment-method changes, a new website address, KYC submission, subscription plan changes from the dashboard, 2FA changes and pairing a Tap to Pay phone; each change is confirmed by e-mail
+- Re-authentication (current password + 2FA code) for connecting Stripe/PayPal, webhook, API-key and payment-method changes, a new website address, KYC submission, subscription plan changes from the dashboard, 2FA changes and pairing a Tap to Pay phone; each change is confirmed by an e-mail that names the change and how it was confirmed (also for 2FA on/off and signing out on all devices)
 - Passwords of at least 10 characters, checked against common passwords and known breaches (Have I Been Pwned, k-anonymity — the password never leaves our servers)
 - Signed webhooks (HMAC-SHA256)
 - Scoped API keys, separate test and live credentials
@@ -244,12 +246,13 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
   -H "Authorization: Bearer $GEMBAPAY_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"orderId":"ORDER-1001","amount":12.50,"currency":"EUR","description":"Order #1001"}'
-# → 201 { "paymentUrl": "https://payment.gembapay.com/checkout/<token>", ... }
+# → 201 { "orderId": "ORDER-1001", "shortRef": "GP-7K2M9QXA", "paymentUrl": "https://payment.gembapay.com/checkout/<token>", ... }
 ```
 
 When `currency` is omitted it defaults to `EUR`. The request can be paid for 24 hours. To reserve something for a shorter time add `expiresInMinutes`
 (5 … 1440), e.g. `"expiresInMinutes":30`. To attach your own data (a partner code, its commission…) add a
-`metadata` object of up to 20 string/number/boolean values — see [Metadata](docs/api-reference.md#metadata).
+`metadata` object of up to 20 string/number/boolean values — see [Metadata](docs/api-reference.md#metadata). An amount
+may have at most the decimals of its currency (2, or none for JPY & co.) — more is refused with `400 too_many_decimals`.
 
 Send the customer to `paymentUrl` (redirect or new tab — the checkout cannot be framed), then mark the
 order paid when the signed `payment.completed` webhook arrives. Test keys (`gembapay_test_…`) work

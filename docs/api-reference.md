@@ -177,6 +177,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 {
   "success": true,
   "orderId": "ORDER-12345",
+  "shortRef": "GP-7K2M9QXA",
   "paymentUrl": "https://payment.gembapay.com/checkout/832d8d6b-1f0e-4c39-9d43-5b0f1a7e2c11",
   "amountUsd": "13.68",
   "amountOriginal": 12.5,
@@ -191,6 +192,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 | Field | Description |
 |-------|-------------|
 | `metadata` | The metadata as stored (every value a string), or `null` when none was sent. |
+| `shortRef` | Since 27.12.2026: the short payment reference for people — `GP-` + 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (no 0/O, 1/I/L), unique. The customer sees it on the hosted checkout receipt and in the payment-link e-mails ("Payment reference"); it is in your dashboard transactions (searchable, last CSV column), in `GET /api/merchant/payment/:orderId` and in the payment webhooks (`payment.shortRef`). Additive: **`orderId` stays the id** of the order; it is not a secret and not an access token. |
 | `paymentUrl` | Send the customer here **as-is**. The last path segment is an unguessable access token (not your orderId). |
 | `amountUsd` | The amount in USD, decimal string. For reporting; the customer pays `amountOriginal` in `currencyOriginal`. |
 | `exchangeRate` | **Units of `currencyOriginal` per 1 USD** — `amountUsd = amountOriginal / exchangeRate` (EUR ≈ 0.91, JPY ≈ 150). `1` for USD. |
@@ -200,7 +202,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 **Errors:** `400` `orderId and amount are required` · `Invalid amount - must be a positive number` ·
 `AMOUNT_TOO_LARGE` — `amount exceeds the maximum allowed (1,000,000 EUR)`, or for another currency
 `amount exceeds the maximum allowed (1,000,000 EUR or its equivalent in <currency>)`, e.g. `… in USD)` (since 26.12.2026 the ceiling is
-an EUR equivalent; before it was 1,000,000 units of any currency) · whole-unit currency message · `currency_conversion_failed`
+an EUR equivalent; before it was 1,000,000 units of any currency) · `too_many_decimals` — more decimals than the currency allows, e.g. `EUR allows at most 2 decimal places`, `JPY has no decimal places — use a whole amount`, `HUF has no decimal places with PayPal — use a whole amount` (see [Amount decimals](#amount-decimals); since 26.12.2026 — before, only whole-unit currencies were checked and 10.999 EUR was charged as 11.00) · `currency_conversion_failed`
 (no exchange rate for the currency right now, or a code that is not one of the 70 — a fixed text, no internal details; since 26.12.2026) · `currency_retired` (`BGN`, `HRK` — the euro replaced them: "BGN is no longer a currency: Bulgaria uses the euro since 1 January 2026. Use EUR.") · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA`; `409 Order ID already exists`;
 `401`/`403` see [Authentication](#authentication-and-modes); `500 { "error": "Failed to create payment request", "code": "internal_error" }`
 (no details — see [Errors](#errors)).
@@ -334,6 +336,7 @@ query string of `paymentUrl`.
   "success": true,
   "order": {
     "orderId": "ORDER-12345",
+    "shortRef": "GP-7K2M9QXA",
     "status": "completed",
     "amountUsd": "13.68",
     "amountOriginal": "12.5",
@@ -363,6 +366,8 @@ query string of `paymentUrl`.
 
 - `currency` is always `USD` (the accounting currency); what you asked for is `amountOriginal` +
   `currencyOriginal`.
+- `shortRef` (since 27.12.2026): the short payment reference the customer sees, e.g. `GP-7K2M9QXA` — see
+  [Create a payment request](#create-a-payment-request). `orderId` stays the id.
 - `payment` is `null` until the order is paid. `payment.txHash` is the provider's payment id
   (Stripe PaymentIntent `pi_…`, or the PayPal capture id); `blockNumber` is a legacy field and always reads `"0"`.
 - `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, `bancontact`, `eps`, `blik`, `card_present` (Tap to Pay with a
@@ -447,7 +452,7 @@ curl -X POST https://api.gembapay.com/api/v1/refunds \
 | Field | Required | Meaning |
 |-------|----------|---------|
 | `orderId` | yes | Your order id of a **completed** card (Stripe) or PayPal payment. |
-| `amount` | no | In the currency the customer was **charged** in (the payment currency), string or number, at most 2 decimals (none for whole-unit currencies). **Omit to refund everything still refundable.** |
+| `amount` | no | In the currency the customer was **charged** in (the payment currency), string or number, with at most the currency's decimals — 2, none for whole-unit currencies, none for a PayPal payment in HUF/TWD ([Amount decimals](#amount-decimals)); more → `400 too_many_decimals`. **Omit to refund everything still refundable.** |
 | `currency` | no | Since 26.12.2026: the ISO 4217 code `amount` is in. It must be the payment's charge currency, otherwise `400 currency_mismatch` (the answer carries `chargeCurrency`) and nothing is refunded. Omitted = the charge currency, as before. Recommended whenever you send `amount`. |
 | `reason` | no | String, up to 500 characters. |
 
@@ -503,6 +508,7 @@ identifier, e.g. Stripe `expired_or_canceled_card`, PayPal `REFUND_AMOUNT_EXCEED
 | Status / `code` | When |
 |-----------------|------|
 | `400 order_id_required`, `invalid_amount`, `invalid_reason`, `invalid_currency` | Bad input. |
+| `400 too_many_decimals` | `amount` has more decimals than the currency allows (since 26.12.2026; before, `invalid_amount`). |
 | `400 currency_mismatch` | `currency` is not the payment's charge currency; `chargeCurrency` says which it is. Nothing was refunded. |
 | `400 currency_required` | A partial `amount` without `currency` for a WooCommerce-plugin payment charged in another currency than the order (see above). Update the plugin to 1.6.7+, send `currency`, or refund everything. |
 | `400 amount_too_large` | More than the refundable remainder (the message says how much is left). |
@@ -556,7 +562,7 @@ API key through `/api/v1/payment-links` (same rules as [Refunds](#refunds-api-v1
 
 | Field | Meaning |
 |-------|---------|
-| `amount` | Fixed amount; omit / `null` / `""` to let the payer choose ("pay what you want"). At most 1,000,000 EUR or its equivalent in `currency` — above it the link is refused with `400` (`amount exceeds the maximum allowed (…)`). |
+| `amount` | Fixed amount; omit / `null` / `""` to let the payer choose ("pay what you want"). At most 1,000,000 EUR or its equivalent in `currency` — above it the link is refused with `400` (`amount exceeds the maximum allowed (…)`). At most the currency's decimals ([Amount decimals](#amount-decimals); HUF/TWD whole when `paypal` is among the link's methods) — more → `400 too_many_decimals`. An open amount typed by the payer follows the same rule at checkout (since 26.12.2026; before, it was rounded: 10.999 → 11.00). |
 | `currency` | ISO code, one of the 70 ([list](#currencies-and-conversion)); default your account's default currency, else EUR. `BGN`/`HRK` → `400 currency_retired`; another code → `400 Unsupported currency: HRK` (since 26.12.2026; before, the link was created and refused at payment). |
 | `methods` | Subset of the methods enabled on your account (`stripe`, `paypal`); default all enabled. None left → `400`. |
 | `multiUse`, `maxUses`, `maxTotalAmount` | Single-use (default) or reusable; the limits apply to multi-use links only. `maxTotalAmount` counts the **new** payment too: a link with a limit of 100 that has collected 90 takes at most 10 more (see [Limits and extra payments](#limits-and-extra-payments)). |
@@ -698,7 +704,7 @@ and `change-plan` from a dashboard login need a fresh "Confirm it's you" grant (
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | yes | Shown to customers. |
-| `amount` | yes | Price per cycle, > 0 (whole amounts for whole-unit currencies). There is a ceiling per billing cycle (platform default 25,000 EUR or its equivalent): above it → `400 plan_amount_too_large`. |
+| `amount` | yes | Price per cycle, > 0, with at most the currency's decimals ([Amount decimals](#amount-decimals); HUF/TWD whole when `paypal` is in `allowedMethods`) — more → `400 too_many_decimals`. There is a ceiling per billing cycle (platform default 25,000 EUR or its equivalent): above it → `400 plan_amount_too_large`. |
 | `currency` | no | One of the 70 ([list](#currencies-and-conversion)); default your account's default currency, else EUR. `BGN`/`HRK` → `400 currency_retired`; another code → `400 Unsupported currency: HRK` (since 26.12.2026). |
 | `interval` | no | `day`, `week`, `month` (default) or `year`. |
 | `intervalCount` | no | Intervals per cycle, default 1. |
@@ -760,7 +766,7 @@ customer to `url`; the subscription becomes active after they authorise it
 
 ### Re-price a plan
 
-`POST /api/subscriptions/plan/:token/reprice` `{ "amount": 34.99 }` — API key with `subscriptions:write` (or the dashboard) → creates a new Stripe price;
+`POST /api/subscriptions/plan/:token/reprice` `{ "amount": 34.99 }` — API key with `subscriptions:write` (or the dashboard) → creates a new Stripe price (the amount follows [Amount decimals](#amount-decimals), else `400 too_many_decimals`);
 every **new** subscriber pays the new price. Existing subscribers (Stripe, and PayPal billed by GembaPay):
 
 - **Lower than what they pay → applied** from their next renewal, **without proration** (`migrated`).
@@ -1007,6 +1013,36 @@ Public helper endpoints (no auth) used by the checkout.
 `rate` has the same direction as `exchangeRate`: units of the currency per 1 USD. Missing
 `amount`/`currency` → `400 amount and currency required`; unknown currency → `400 Unsupported currency: …`.
 
+### Amount decimals
+
+Since 26.12.2026 every amount you (or a payer) send — payment requests, payment links (a fixed amount when the link is
+created, an open amount when the payer pays), subscription plans (creation and re-price) and refunds — may have **at most
+the decimals of its currency**. More is refused with `400` and `"code": "too_many_decimals"`, nothing is created:
+
+```json
+{ "error": "EUR allows at most 2 decimal places", "code": "too_many_decimals" }
+```
+
+| Currency | Decimals |
+|----------|----------|
+| Whole-unit currencies: `JPY`, `KRW`, `VND`, `CLP`, `PYG`, `ISK`, `UGX` (of the 70) | 0 — `JPY has no decimal places — use a whole amount` |
+| `HUF`, `TWD` when PayPal is among the methods that may charge the amount (the payment request's `allowedMethods`, the link's `methods`, the plan's `allowedMethods`, a PayPal payment for a refund) | 0 — PayPal takes them only in whole units: `HUF has no decimal places with PayPal — use a whole amount` |
+| `KWD`, `BHD`, `OMR`, `JOD` | 2 (ISO 4217 has 3, but GembaPay stores amounts with 2 decimals) |
+| Every other currency (incl. `HUF`/`TWD` without PayPal) | 2 |
+
+Trailing zeros do not count (`"10.50"`, `"500.00"` JPY are fine), nor does floating-point noise of the caller's own
+arithmetic (`19.99 * 3` = `59.97000000000001` counts as 2 decimals). Before 26.12.2026 only whole-unit currencies were
+checked: `10.999` EUR was accepted and charged as 11.00, `1500.5` HUF went to PayPal, which rounded it.
+
+### Removed: the V1 crypto API
+
+The old V1 crypto endpoints — `POST /api/quotes` (server-side quote lock), `GET /api/quotes/:quoteId` and
+`/api/payments/*` (`eth`, `token`, `direct`, `status/:txHash`, `verify`, `order/:orderId`) — were **removed on
+26.12.2026**: `/api/payments/*` answers `404`; `/api/quotes/…` answers `410 Gone`, like every cryptocurrency endpoint
+while cryptocurrency payments are not offered (`404` once they are). They were not part of the documented merchant API;
+use [payment requests](#payment-requests) and [order status](#order-status). Only the read-only price preview
+`POST /api/quotes/preview` remains, behind the same cryptocurrency switch (`410` while cryptocurrency payments are not offered).
+
 ---
 
 ## Dashboard-only endpoints
@@ -1018,7 +1054,7 @@ Set up in the merchant dashboard; they take the dashboard login, not an API key:
 | Webhook URL, secret, events, test send | `PUT /api/merchant/webhook`, `GET /api/merchant/webhook/settings`, `PUT /api/merchant/webhook/events`, `POST /api/merchant/webhook/rotate-secret`, `POST /api/merchant/webhook/test` — see [webhooks.md](webhooks.md#setup) |
 | Webhook delivery log | `GET /api/merchant/webhooks`, `GET /api/merchant/webhooks/:id` |
 | API keys | `POST /api/merchant/apikeys` (`{ name, environment: "test" \| "live", permissions: [] }`), `GET /api/merchant/apikeys`, `PATCH /api/merchant/apikeys/:keyId/permissions`, `DELETE /api/merchant/apikeys/:keyId` |
-| Transactions, invoices | `GET /api/merchant/transactions` (each row carries `amount` and `currency` — the charged amount in the charge currency — next to `amountEur`), `GET /api/merchant/invoices` |
+| Transactions, invoices | `GET /api/merchant/transactions` (each row carries `amount` and `currency` — the charged amount in the charge currency — next to `amountEur`, and since 27.12.2026 `shortRef`, the short payment reference or `null` for a subscription renewal; `search` also finds a row by its reference in any spelling, e.g. `gp 7k2m-9qxa`), `GET /api/merchant/invoices` |
 | Partner statements | `GET /api/merchant/dashboard/partner-statements?month=YYYY-MM&mode=live\|test`, `GET /api/merchant/dashboard/partner-statements/export?…&format=csv\|pdf&lang=en\|bg\|es` — see [partner-statements.md](partner-statements.md) |
 | Payment methods | `PUT /api/merchant/payment-methods` |
 | Stripe Connect / PayPal onboarding | `/api/stripe/connect/*`, `/api/stripe/disconnect`, `/api/paypal/onboard`, `/api/paypal/disconnect`, `/api/paypal/merchant-status` |
@@ -1044,8 +1080,9 @@ was removed on 26.12.2026 (answers `404`); use [order status](#order-status) ins
 
 ## Webhooks
 
-GembaPay sends signed `POST` requests for payment, refund, dispute and subscription events; you choose
-the events in the dashboard. **Full guide:** [webhooks.md](webhooks.md).
+GembaPay sends signed `POST` requests for payment, refund, dispute and subscription events; the endpoint,
+secret, events, test sends and delivery log are all on the dashboard page **Webhooks**. Payment and dispute events
+carry `payment.shortRef` (the short payment reference, or `null`; since 27.12.2026). **Full guide:** [webhooks.md](webhooks.md).
 
 ```
 X-GembaPay-Event: payment.completed
@@ -1088,11 +1125,11 @@ sign-up, two-factor and KYC-lookup refusals carry codes too (`turnstile_failed`,
 | Status | Typical cause |
 |--------|---------------|
 | `200` / `201` | OK / created (payment requests, refunds, links, plans, subscribe). |
-| `400` | Invalid input; `already_paid` (hosted checkout: the order is paid); `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `INVALID_METADATA`; `AMOUNT_TOO_LARGE` (a payment request above 1,000,000 EUR or its equivalent); `idempotency_key_required`; `plan_amount_too_large` (a subscription plan above the per-cycle ceiling); `link_amount_over_limit` (a payment-link amount that does not fit in the link's remaining total). |
+| `400` | Invalid input; `already_paid` (hosted checkout: the order is paid); `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `INVALID_METADATA`; `AMOUNT_TOO_LARGE` (a payment request above 1,000,000 EUR or its equivalent); `too_many_decimals` (more decimals than the currency allows — [Amount decimals](#amount-decimals)); `currency_retired` (`BGN`, `HRK`); `idempotency_key_required`; `plan_amount_too_large` (a subscription plan above the per-cycle ceiling); `link_amount_over_limit` (a payment-link amount that does not fit in the link's remaining total). |
 | `401` | `No API key provided`, `Invalid API key format`, `Invalid or expired token` (unknown/revoked key, or an API key on a dashboard endpoint), `API key is disabled`, `API key has expired`, `Merchant account is not active`. |
 | `402` | A subscription upgrade whose difference was not paid (after the customer accepted it). |
 | `403` | `kyc_required` — `KYC verification required` (live key before KYC approval); `monthly_limit_reached` — `Monthly limit reached` / `daily_limit_reached` — `Daily limit reached` (Limited mode: a live payment would exceed €3,000 in the calendar month or €100 in the calendar day, or a limit is already reached); `link_unavailable:limit` (public checkout of a Limited merchant's live link); `merchant_suspended` — `Account suspended` (every key of a suspended account); `merchant_unavailable` / `payment_unavailable` (the hosted checkout of a live payment when the account is suspended, not active or no longer KYC-approved, or the payment would exceed a Limited-mode limit — re-checked when the customer starts paying; live payment links and plans answer `409 link_unavailable:merchant_unavailable` / `merchant_unavailable`); `Domain not allowed` (domain binding); `missing_scope`; `reauth_required` (a sensitive dashboard change without a fresh "Confirm it's you" confirmation). |
-| `404` | `Order not found` and other unknown or other-mode objects. |
+| `404` | `Order not found` and other unknown or other-mode objects; the removed V1 crypto endpoints `/api/payments/*` (since 26.12.2026). |
 | `409` | `Order ID already exists`; `already_refunded`, `not_refundable`; `idempotency_in_progress`; `link_unavailable:<reason>` (incl. `link_unavailable:locked` — a limited link held by open checkouts); `paypal_in_progress`, `card_in_progress` (hosted checkout: another payment of the same order is being completed — retry); `customer_unreachable` (a subscription price increase whose customer cannot be asked); `stripe_subscriptions_active` (Stripe disconnect while live card subscriptions bill); `offer_*` (price offers). |
 | `410` | `PAYMENT_EXPIRED` — the payment request is past `expiresAt` (checkout endpoints). |
 | `422` | `idempotency_key_reused`. |

@@ -1,5 +1,23 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.12 — 2026-12-26
+
+**Types and docs** (no code change)
+- `GembaPayErrorCode`: `too_many_decimals` — since 26.12.2026 an amount with more decimals than its currency allows is
+  refused with `400` (payment requests, payment links incl. an open amount at checkout, subscription plans and re-price,
+  refunds): 2 for most currencies, 0 for whole-unit currencies (JPY, KRW, …) and for HUF/TWD when PayPal may charge the
+  amount. Before, 10.999 EUR was accepted and charged as 11.00. A refund amount with too many decimals was
+  `invalid_amount` before and is `too_many_decimals` now.
+- `GembaPayErrorCode`: `currency_retired` — `BGN`/`HRK` (replaced by the euro) are refused for new payment requests,
+  links and plans.
+- The old V1 crypto API (`/api/quotes`, `/api/payments/*`) was removed from the API on 26.12.2026; the SDK never called it.
+- `shortRef` — the short payment reference the customer sees, `GP-` + 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ`
+  (e.g. `GP-7K2M9QXA`; API since 27.12.2026), additive: `orderId` stays the id and `payment.reference` stays the provider
+  id. Typed on the `createPayment()` answer (`shortRef`), `getPayment()` (`order.shortRef`) and the `payment` object of
+  `payment.completed`, `payment.refunded`, `payment.refund_failed`, `payment.failed`, `payment.expired` and `dispute.*`
+  (`string | null` — `null` when the payment has no payment request, e.g. a subscription renewal).
+- README: all webhook settings are on one dashboard page, **Webhooks** (since 27.12.2026).
+
 ## 1.9.11 — 2026-12-26
 
 **Types and docs** (no code change)

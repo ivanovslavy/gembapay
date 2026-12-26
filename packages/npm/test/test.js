@@ -121,6 +121,19 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
     await client.createRefund({ orderId: 'O-1' }); assert.match(calls.pop().headers['Idempotency-Key'], /^[0-9a-f-]{36}$/);
   });
   await test('createRefund: orderId required', () => assert.rejects(client.createRefund({}), /orderId is required/));
+  // ── 1.9.9 (audit 26.12.2026 A26-11): the refund currency ──
+  await test('createRefund: currency is sent (upper case) — the API refuses one that is not the charge currency', async () => {
+    await client.createRefund({ orderId: 'O-1', amount: '5.00', currency: 'eur' }, { idempotencyKey: 'refund-O-1-currency' });
+    assert.deepStrictEqual(calls.pop().b, { orderId: 'O-1', amount: '5.00', currency: 'EUR' });
+  });
+  await test('createRefund: no currency → no currency field (as before: the charge currency)', async () => {
+    await client.createRefund({ orderId: 'O-1', amount: 2 }); assert.deepStrictEqual(calls.pop().b, { orderId: 'O-1', amount: 2 });
+  });
+  await test('createRefund: a malformed currency never leaves the client', async () => {
+    const before = calls.length;
+    await assert.rejects(client.createRefund({ orderId: 'O-1', amount: 1, currency: 'EURO' }), (e) => e instanceof GembaPayError && e.code === 'invalid_param');
+    assert.strictEqual(calls.length, before);
+  });
   await test('listRefunds: query string', async () => { await client.listRefunds({ orderId: 'O 1', limit: 5 }); assert.strictEqual(calls.pop().path, '/api/v1/refunds?orderId=O+1&limit=5'); });
   await test('getRefund: path encoded', async () => { await client.getRefund('a/b'); assert.strictEqual(calls.pop().path, '/api/v1/refunds/a%2Fb'); });
   await test('createPaymentLink: POST with Idempotency-Key', async () => {
@@ -296,6 +309,50 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
       const r = await raw.createPayment({ orderId: 'x', amount: 1 }); assert.strictEqual(r.orderId, 'Ü-€');
     });
   } finally { https.request = realRequest; }
+
+  // ── 1.9.9 (audit 26.12.2026 A26-102): http://localhost really works; the timeout covers the whole request ──
+  const http = require('http');
+  const local = (handler, host = '127.0.0.1') => new Promise((resolve) => { const srv = http.createServer(handler); srv.listen(0, host, () => resolve(srv)); });
+  await test('baseUrl http://localhost: the request goes over http (it was always sent with https)', async () => {
+    const srv = await local((q, r) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ success: true, stats: { totalRevenue: 1 } })); }, 'localhost');
+    try {
+      const c = new GembaPay({ apiKey: 'gembapay_test_demo_key', baseUrl: `http://localhost:${srv.address().port}` });
+      const r = await c.getStats(); assert.strictEqual(r.stats.totalRevenue, 1);
+    } finally { srv.close(); }
+  });
+  await test('timeout: a slowly dripping answer is cut at `timeout` (total time, not only inactivity)', async () => {
+    const srv = await local((q, r) => {
+      r.writeHead(200, { 'content-type': 'application/json' });
+      const body = JSON.stringify({ success: true, pad: 'x'.repeat(20) }); let i = 0;
+      const iv = setInterval(() => { if (i < body.length) r.write(body[i++]); else { clearInterval(iv); r.end(); } }, 60);
+      r.on('close', () => clearInterval(iv));
+    });
+    try {
+      const c = new GembaPay({ apiKey: 'gembapay_test_demo_key', baseUrl: `http://127.0.0.1:${srv.address().port}`, timeout: 400 });
+      const t0 = Date.now();
+      await assert.rejects(c.getStats(), (e) => e instanceof GembaPayError && e.code === 'timeout');
+      assert.ok(Date.now() - t0 < 1500, `cut after ${Date.now() - t0} ms`);
+    } finally { srv.close(); }
+  });
+  await test('engines: node >= 18 (crypto.randomUUID needs 14.17+; 14 and 16 are end-of-life)', () => {
+    assert.strictEqual(require('../package.json').engines.node, '>=18');
+  });
+
+  // ── 1.9.9 types (audit 26.12.2026 A26-102, A26-44): every webhook event of the API is typed ──
+  await test('types: the 14 webhook events incl. subscription.cancel_scheduled and payment.refund_failed', () => {
+    const dts = require('fs').readFileSync(require('path').join(__dirname, '../src/index.d.ts'), 'utf8');
+    const m = /export type WebhookEventType =([^;]+);/.exec(dts); assert.ok(m, 'WebhookEventType');
+    const listed = [...m[1].matchAll(/'([a-z_.]+)'/g)].map((x) => x[1]);
+    const all = ['payment.completed', 'payment.refunded', 'payment.refund_failed', 'payment.failed', 'payment.expired', 'dispute.created', 'dispute.closed',
+      'subscription.activated', 'subscription.payment', 'subscription.payment_failed', 'subscription.canceled', 'subscription.plan_changed',
+      'subscription.plan_change_scheduled', 'subscription.cancel_scheduled'];
+    assert.deepStrictEqual([...listed].sort(), [...all].sort());
+    assert.match(dts, /interface PaymentRefundFailedEvent[\s\S]*previousStatus: 'succeeded' \| 'pending'/);
+    assert.match(dts, /failureCode: RefundFailureCode \| null/);
+    assert.match(dts, /providerFailureCode: string \| null/);
+    assert.match(dts, /charge currency[^\n]*\n\s*currency\?: string;/i, 'CreateRefundParams.currency');
+    assert.match(dts, /amountPaid\?: number;/);
+  });
 
   // ── Signature exactly as the GembaPay server builds it (body serialised once, t in seconds) ──
   await test('V2: payload with unicode signed like the server verifies', () => {

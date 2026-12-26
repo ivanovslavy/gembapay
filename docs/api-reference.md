@@ -402,14 +402,24 @@ curl -X POST https://api.gembapay.com/api/v1/refunds \
   -H "Authorization: Bearer $GEMBAPAY_API_KEY" \
   -H "Idempotency-Key: $(uuidgen)" \
   -H "Content-Type: application/json" \
-  -d '{"orderId":"ORDER-12345","amount":"5.00","reason":"One item returned"}'
+  -d '{"orderId":"ORDER-12345","amount":"5.00","currency":"EUR","reason":"One item returned"}'
 ```
 
 | Field | Required | Meaning |
 |-------|----------|---------|
 | `orderId` | yes | Your order id of a **completed** card (Stripe) or PayPal payment. |
-| `amount` | no | In the **payment currency**, string or number, at most 2 decimals (none for whole-unit currencies). **Omit to refund everything still refundable.** |
+| `amount` | no | In the currency the customer was **charged** in (the payment currency), string or number, at most 2 decimals (none for whole-unit currencies). **Omit to refund everything still refundable.** |
+| `currency` | no | Since 26.12.2026: the ISO 4217 code `amount` is in. It must be the payment's charge currency, otherwise `400 currency_mismatch` (the answer carries `chargeCurrency`) and nothing is refunded. Omitted = the charge currency, as before. Recommended whenever you send `amount`. |
 | `reason` | no | String, up to 500 characters. |
+
+**Charge currency vs. order currency.** The charge currency is `payment.currency` in `payment.completed` (and every
+refund carries its `currency`). It equals your order currency (`currencyOriginal`), except for a PayPal payment in a
+currency PayPal does not take (RON, TRY, …), which is charged — and therefore refunded — in **EUR**. Refunding "50" of
+a 500 RON order paid as 100.50 EUR would return 50 **EUR**; send `currency` and such a mistake is refused instead.
+A partial `amount` **without** `currency` for a payment made by the GembaPay WooCommerce plugin (metadata
+`source: "woocommerce"` or an order id `WC-<n>-<time>…`) whose charge currency differs from the order currency is
+refused with `400 currency_required` — plugin versions up to 1.6.6 sent the order-currency amount there. Refunding
+everything (no `amount`) always works.
 
 Partial refunds are allowed until the payment is fully refunded; the remainder is computed under a
 row lock, so parallel requests cannot refund more than was paid.
@@ -429,19 +439,33 @@ row lock, so parallel requests cannot refund more than was paid.
     "source": "api",
     "provider": "stripe",
     "providerRefundId": "re_3UStkODUd5fD8ypl1zZx4kEM",
+    "failureCode": null,
     "failureReason": null,
+    "providerFailureCode": null,
     "testMode": false,
     "createdAt": "2026-10-21T07:15:52.104Z"
   }
 }
 ```
 
-`status` is `succeeded`, or `pending` when the provider settles later. A `payment.refunded` webhook
-follows (if you switched that event on).
+`status` is `succeeded`, or `pending` when the provider has not confirmed it yet (no answer in time, or a method that
+settles later — `failureReason` then says what it waits for, `failureCode` is `null`). A refund that fails at once is an
+**error** (below), not a `201`. A `payment.refunded` webhook follows when the refund has succeeded; a `pending` refund
+that later fails sends `payment.refund_failed` (switch those events on).
+
+**Refund object fields:** `id`, `orderId`, `amount`, `currency` (the charge currency), `status`
+(`succeeded` | `pending` | `failed`), `reason`, `source` (`api` | `dashboard` | `provider`), `provider`,
+`providerRefundId`, `failureCode` (why it is not done: `provider_auth_error`, `provider_not_configured`,
+`provider_unavailable`, `provider_declined`, `provider_reported_failure`, `not_confirmed_in_time`,
+`refund_unavailable`, `provider_error`; `null` while succeeded or pending), `failureReason` (a fixed English text —
+never the provider's raw message), `providerFailureCode` (the provider's own reason code when it is a plain
+identifier, e.g. Stripe `expired_or_canceled_card`, PayPal `REFUND_AMOUNT_EXCEEDED`), `testMode`, `createdAt`.
 
 | Status / `code` | When |
 |-----------------|------|
-| `400 order_id_required`, `invalid_amount`, `invalid_reason` | Bad input. |
+| `400 order_id_required`, `invalid_amount`, `invalid_reason`, `invalid_currency` | Bad input. |
+| `400 currency_mismatch` | `currency` is not the payment's charge currency; `chargeCurrency` says which it is. Nothing was refunded. |
+| `400 currency_required` | A partial `amount` without `currency` for a WooCommerce-plugin payment charged in another currency than the order (see above). Update the plugin to 1.6.7+, send `currency`, or refund everything. |
 | `400 amount_too_large` | More than the refundable remainder (the message says how much is left). |
 | `400 unsupported_provider` | Not a card or PayPal payment. |
 | `400 idempotency_key_required` | Missing or malformed `Idempotency-Key`. |
@@ -449,7 +473,9 @@ follows (if you switched that event on).
 | `404 payment_not_found` | No paid order with this id **in this key's mode** (also before the order is paid). |
 | `409 already_refunded`, `not_refundable` | Fully refunded already, or the payment is not completed. |
 | `422 idempotency_key_reused` | The `Idempotency-Key` was used with a different body. |
-| `502 provider_error` | Stripe / PayPal refused (their reason is in the message). Nothing was refunded; retry with a **new** `Idempotency-Key`. |
+| `400 provider_declined` | Stripe / PayPal refused the refund; `providerCode` carries their reason code when it is a plain identifier (e.g. `charge_already_refunded`, `REFUND_AMOUNT_EXCEEDED`). Nothing was refunded. |
+| `400 refund_unavailable` | A subscription charge that can only be refunded in your Stripe dashboard. |
+| `502 provider_auth_error`, `provider_not_configured`, `provider_unavailable`, `provider_error` | The provider did not accept the platform credentials, is not available in this mode, could not be reached, or failed. Nothing was refunded; retry later (a `5xx` is not stored, so the same `Idempotency-Key` may be reused). The provider's own HTTP status and text are never passed on. |
 
 ### List and get refunds
 
@@ -890,7 +916,12 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 | `422` | `idempotency_key_reused`. |
 | `429` | Rate limit. The per-IP limiter answers with **plain text** (`Too many requests from this IP, please try again later.`); the per-API-key limiters answer JSON with `code: "rate_limited"`. |
 | `500` | Server error (`Failed to create payment request` with `details`). Safe to retry a payment request with the same `orderId` only after checking it does not exist (`payment-status` → `404`). |
-| `502` | `provider_error` — Stripe/PayPal refused a refund. |
+| `502` | `provider_auth_error`, `provider_not_configured`, `provider_unavailable`, `provider_error` — a payment provider problem (the provider's own status and text are never passed on; a provider refusal of the request itself is `400 provider_declined`, with `providerCode` when available). |
+| `503` | `auth_unavailable` — a dashboard sign-in could not be checked right now (retry). |
+
+Refund currency codes: `400 currency_mismatch` / `currency_required` (with `chargeCurrency`), `400 invalid_currency`.
+Dashboard sessions (JWT, not API keys) answer `401` with a `session_*` code (`session_missing`, `session_invalid`,
+`session_2fa_pending`, `session_account_inactive`, `session_ended`); no other `401` carries one.
 
 ---
 

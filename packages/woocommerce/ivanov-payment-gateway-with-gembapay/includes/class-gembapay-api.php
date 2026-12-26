@@ -115,16 +115,24 @@ class GembaPay_API {
 	/**
 	 * Refund a payment fully or partly (API key needs the "refunds:write" permission).
 	 *
+	 * The amount is in the currency the customer was CHARGED in (the payment currency), which can differ from the order
+	 * currency: PayPal charges a currency it does not take (e.g. RON) in EUR. Since 1.6.7 that currency is sent with the
+	 * refund, and GembaPay refuses the refund (currency_mismatch) instead of reading the amount in another currency.
+	 *
 	 * @param string      $order_id        GembaPay order ID.
-	 * @param string|null $amount          Amount in the order currency (at most 2 decimals); null refunds everything left.
-	 * @param string     $reason          Reason shown to the customer where supported.
-	 * @param string     $idempotency_key Same key on a retry → the refund cannot happen twice.
+	 * @param string|null $amount          Amount in $currency (at most 2 decimals); null refunds everything still refundable.
+	 * @param string      $reason          Reason shown to the customer where supported.
+	 * @param string      $idempotency_key Same key on a retry → the refund cannot happen twice.
+	 * @param string|null $currency        ISO code of the charge currency the amount is in (since 1.6.7).
 	 * @return array|WP_Error The refund object.
 	 */
-	public function create_refund( $order_id, $amount, $reason, $idempotency_key ) {
+	public function create_refund( $order_id, $amount, $reason, $idempotency_key, $currency = null ) {
 		$payload = array( 'orderId' => $order_id );
 		if ( null !== $amount && '' !== (string) $amount ) {
 			$payload['amount'] = (string) $amount;
+		}
+		if ( is_string( $currency ) && preg_match( '/^[A-Za-z]{3}$/', $currency ) ) {
+			$payload['currency'] = strtoupper( $currency );
 		}
 		if ( '' !== (string) $reason ) {
 			$payload['reason'] = substr( (string) $reason, 0, 500 );
@@ -273,12 +281,14 @@ class GembaPay_API {
 	}
 
 	/**
-	 * Generate unique order ID for GembaPay
+	 * Generate a unique GembaPay order ID for one payment attempt: WC-<order id>-<unix time>-<random>.
 	 *
 	 * @param int $wc_order_id WooCommerce order ID.
 	 * @return string
 	 */
 	public static function generate_order_id( $wc_order_id ) {
-		return 'WC-' . $wc_order_id . '-' . time();
+		// A random suffix (since 1.6.7): two attempts in the same second (a double click) got the same id and GembaPay
+		// refused the second one (409). The "WC-<id>-<time>" start is kept — the webhook handler and GembaPay read it.
+		return 'WC-' . $wc_order_id . '-' . time() . '-' . strtolower( wp_generate_password( 6, false, false ) );
 	}
 }

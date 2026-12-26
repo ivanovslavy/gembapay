@@ -522,8 +522,13 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 	 * so the refund is announced on the order first (_gembapay_refunds_pending); the webhook handler
 	 * recognises it and does not record it a second time.
 	 *
+	 * Currency (since 1.6.7): GembaPay refunds in the currency the customer was CHARGED in. PayPal charges a currency it does
+	 * not take (e.g. RON) in EUR — then the WooCommerce amount (RON) is not the GembaPay amount (EUR). Such an order can be
+	 * refunded in full from here (GembaPay refunds everything left); a partial refund is refused with an explanation
+	 * instead of refunding the RON figure as EUR. The charge currency is always sent, so GembaPay can refuse a mismatch.
+	 *
 	 * @param int    $order_id Order ID.
-	 * @param float  $amount   Amount to refund.
+	 * @param float  $amount   Amount to refund (order currency).
 	 * @param string $reason   Refund reason.
 	 * @return bool|WP_Error
 	 */
@@ -540,9 +545,11 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 		if ( ! $gembapay_order_id ) {
 			return new WP_Error( 'gembapay_refund_error', __( 'This order has no completed GembaPay payment to refund.', 'ivanov-payment-gateway-with-gembapay' ) );
 		}
-		// A test payment can only be refunded with the test key, a live one with the live key.
-		$mode = $order->get_meta( '_gembapay_mode' );
-		$api  = $this->get_api( $mode ? $mode : null );
+		// A test payment can only be refunded with the test key, a live one with the live key — the mode of the attempt
+		// that was PAID (since 1.6.7; the last attempt may have another mode), else the order's last mode.
+		$modes = (array) $order->get_meta( '_gembapay_order_modes' );
+		$mode  = isset( $modes[ $gembapay_order_id ] ) ? (string) $modes[ $gembapay_order_id ] : (string) $order->get_meta( '_gembapay_mode' );
+		$api   = $this->get_api( $mode ? $mode : null );
 		if ( ! $api ) {
 			return new WP_Error(
 				'gembapay_refund_error',
@@ -552,36 +559,81 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			);
 		}
 
+		$order_currency  = strtoupper( (string) $order->get_currency() );
+		$charge_currency = strtoupper( (string) $order->get_meta( '_gembapay_charge_currency' ) );
+		if ( ! preg_match( '/^[A-Z]{3}$/', $charge_currency ) ) {
+			// Paid before 1.6.7: the charge currency was not stored. Sending the order currency lets GembaPay refuse the
+			// refund (currency_mismatch) if the customer was charged in another currency, instead of guessing.
+			$charge_currency = $order_currency;
+		}
 		$amount_str = null === $amount ? null : wc_format_decimal( $amount, wc_get_price_decimals() );
 
-		// WooCommerce has already created the refund record when it calls us: the number of refunds
-		// on the order + the amount make a key that is stable if the same request is retried.
-		$idempotency_key = sprintf( 'wc-%d-%d-%s', $order->get_id(), count( $order->get_refunds() ), null === $amount_str ? 'all' : $amount_str );
+		if ( $charge_currency !== $order_currency && null !== $amount_str ) {
+			// WooCommerce has already added this refund when it calls us, so nothing left = this is the full refund.
+			$tolerance = 0.5 * pow( 10, -max( 0, (int) wc_get_price_decimals() ) );
+			if ( (float) $order->get_remaining_refund_amount() > $tolerance ) {
+				return new WP_Error(
+					'gembapay_refund_error',
+					sprintf(
+						/* translators: 1: charge currency (e.g. EUR), 2: charged amount, 3: order currency (e.g. RON) */
+						__( 'This order is in %3$s, but the customer was charged %2$s %1$s (the payment provider does not take %3$s). A partial refund cannot be converted here safely. Refund the full order here, or make the partial refund in the GembaPay dashboard in %1$s and record it on this order with "Refund manually".', 'ivanov-payment-gateway-with-gembapay' ),
+						$charge_currency,
+						(string) $order->get_meta( '_gembapay_charge_amount' ),
+						$order_currency
+					)
+				);
+			}
+			$amount_str = null; // everything still refundable, in the charge currency.
+		}
 
-		$pending                     = self::prune_pending_refunds( (array) $order->get_meta( '_gembapay_refunds_pending' ) );
-		$pending[ $idempotency_key ] = array(
+		// The Idempotency-Key (since 1.6.7): this site + order + the number of refunds + the amount + a random part. The
+		// random part is kept only while the outcome of a request is unknown (no answer / 5xx), so retrying exactly that
+		// refund reuses it (GembaPay then returns the first result, never a second refund); after a definite answer a new
+		// attempt gets a new key (GembaPay keeps every 4xx answer of a key for 24 hours). Two shops on one GembaPay
+		// account never share a key.
+		$base     = sprintf( '%d-%d-%s', $order->get_id(), count( $order->get_refunds() ), null === $amount_str ? 'all' : $amount_str );
+		$keys     = self::prune_refund_keys( (array) $order->get_meta( '_gembapay_refund_keys' ) );
+		$reused   = isset( $keys[ $base ]['key'] ) ? (string) $keys[ $base ]['key'] : '';
+		$idem_key = '' !== $reused ? $reused : sprintf( 'wc-%s-%s-%s', substr( md5( home_url() ), 0, 10 ), $base, strtolower( wp_generate_password( 12, false, false ) ) );
+		$keys[ $base ] = array(
+			'key' => $idem_key,
+			'at'  => time(),
+		);
+		$order->update_meta_data( '_gembapay_refund_keys', $keys );
+
+		$pending              = self::prune_pending_refunds( (array) $order->get_meta( '_gembapay_refunds_pending' ) );
+		$pending[ $idem_key ] = array(
 			'amount' => null === $amount_str ? null : (float) $amount_str,
 			'at'     => time(),
 		);
 		$order->update_meta_data( '_gembapay_refunds_pending', $pending );
 		$order->save();
 
-		$refund = $api->create_refund( $gembapay_order_id, $amount_str, (string) $reason, $idempotency_key );
+		$refund = $api->create_refund( $gembapay_order_id, $amount_str, (string) $reason, $idem_key, $charge_currency );
 
 		// Reload: the webhook for this refund was processed by another request in the meantime.
 		$order = wc_get_order( $order_id );
 		$order->read_meta_data( true );
 		$pending = (array) $order->get_meta( '_gembapay_refunds_pending' );
-		unset( $pending[ $idempotency_key ] );
+		unset( $pending[ $idem_key ] );
 		$order->update_meta_data( '_gembapay_refunds_pending', self::prune_pending_refunds( $pending ) );
+
+		$keys = self::prune_refund_keys( (array) $order->get_meta( '_gembapay_refund_keys' ) );
+		if ( ! is_wp_error( $refund ) || ! self::outcome_unknown( $refund ) ) {
+			unset( $keys[ $base ] );
+		}
+		$order->update_meta_data( '_gembapay_refund_keys', $keys );
 
 		if ( is_wp_error( $refund ) ) {
 			$order->save();
 			$data = $refund->get_error_data();
-			$code = is_array( $data ) && isset( $data['code'] ) ? $data['code'] : '';
-			$this->log( 'Refund failed for order ' . $order_id . ': ' . $refund->get_error_message(), 'error' );
+			$code = is_array( $data ) && isset( $data['code'] ) ? (string) $data['code'] : '';
+			$this->log( 'Refund failed for order ' . $order_id . ': ' . $refund->get_error_message() . ( '' !== $code ? ' [' . $code . ']' : '' ), 'error' );
 			if ( 'missing_scope' === $code ) {
 				return new WP_Error( 'gembapay_refund_error', __( 'Refund not allowed: give your GembaPay API key the "refunds:write" permission (GembaPay dashboard → API Keys → Permissions), then try again.', 'ivanov-payment-gateway-with-gembapay' ) );
+			}
+			if ( self::outcome_unknown( $refund ) ) {
+				return new WP_Error( 'gembapay_refund_error', __( 'GembaPay did not answer in time, so it is not known whether the refund was made. Check the payment in the GembaPay dashboard before trying again; trying the same refund again here is safe (it is never made twice).', 'ivanov-payment-gateway-with-gembapay' ) );
 			}
 			/* translators: %s: error message from GembaPay */
 			return new WP_Error( 'gembapay_refund_error', sprintf( __( 'GembaPay refund failed: %s', 'ivanov-payment-gateway-with-gembapay' ), $refund->get_error_message() ) );
@@ -592,19 +644,49 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			$ids[] = sanitize_text_field( $refund['id'] );
 			$order->update_meta_data( '_gembapay_refund_ids', array_values( array_unique( $ids ) ) );
 		}
+		$status = isset( $refund['status'] ) ? sanitize_text_field( (string) $refund['status'] ) : '';
 		$order->add_order_note(
 			sprintf(
 				/* translators: 1: amount, 2: currency, 3: refund status, 4: GembaPay refund id */
 				__( 'Refunded %1$s %2$s via GembaPay (status: %3$s, refund ID: %4$s).', 'ivanov-payment-gateway-with-gembapay' ),
 				isset( $refund['amount'] ) ? sanitize_text_field( (string) $refund['amount'] ) : $amount_str,
-				isset( $refund['currency'] ) ? sanitize_text_field( (string) $refund['currency'] ) : $order->get_currency(),
-				isset( $refund['status'] ) ? sanitize_text_field( (string) $refund['status'] ) : '',
+				isset( $refund['currency'] ) ? sanitize_text_field( (string) $refund['currency'] ) : $charge_currency,
+				$status,
 				isset( $refund['id'] ) ? sanitize_text_field( (string) $refund['id'] ) : ''
-			)
+			) . ( 'pending' === $status ? ' ' . __( 'The payment provider has not confirmed it yet. If it fails, GembaPay sends payment.refund_failed and a note is added here (switch that webhook on in the GembaPay dashboard).', 'ivanov-payment-gateway-with-gembapay' ) : '' )
 		);
 		$order->save();
-		$this->log( 'Refund ' . ( isset( $refund['id'] ) ? $refund['id'] : '' ) . ' created for order ' . $order_id );
+		$this->log( 'Refund ' . ( isset( $refund['id'] ) ? $refund['id'] : '' ) . ' (' . $status . ') created for order ' . $order_id );
 		return true;
+	}
+
+	/**
+	 * A refund request whose outcome is unknown: no HTTP answer, a 5xx, or the same key still being processed.
+	 *
+	 * @param WP_Error $error Error from GembaPay_API::create_refund().
+	 * @return bool
+	 */
+	private static function outcome_unknown( $error ) {
+		$data   = $error->get_error_data();
+		$status = is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 0;
+		$code   = is_array( $data ) && isset( $data['code'] ) ? (string) $data['code'] : '';
+		return 0 === $status || $status >= 500 || 'idempotency_in_progress' === $code;
+	}
+
+	/**
+	 * Drop remembered refund Idempotency-Keys older than a day (GembaPay keeps a key for 24 hours).
+	 *
+	 * @param array $keys Keys by refund base.
+	 * @return array
+	 */
+	public static function prune_refund_keys( $keys ) {
+		$now = time();
+		return array_filter(
+			$keys,
+			function ( $k ) use ( $now ) {
+				return is_array( $k ) && isset( $k['key'], $k['at'] ) && $now - (int) $k['at'] < DAY_IN_SECONDS;
+			}
+		);
 	}
 
 	/**

@@ -110,11 +110,12 @@ declare module 'gembapay' {
   /** 'card_present' = an in-person Tap to Pay sale (a phone wallet shows as 'apple_pay' / 'google_pay'). */
   export type PaymentMethod = 'card' | 'apple_pay' | 'google_pay' | 'link' | 'revolut_pay' | 'bancontact' | 'eps' | 'blik' | 'card_present' | (string & {});
 
+  /** The 14 webhook events (docs/webhooks.md). payment.completed is always on; the others are switched on in the dashboard. */
   export type WebhookEventType =
-    | 'payment.completed' | 'payment.refunded' | 'payment.failed' | 'payment.expired'
+    | 'payment.completed' | 'payment.refunded' | 'payment.refund_failed' | 'payment.failed' | 'payment.expired'
     | 'dispute.created' | 'dispute.closed'
     | 'subscription.activated' | 'subscription.payment' | 'subscription.payment_failed' | 'subscription.canceled'
-    | 'subscription.plan_changed' | 'subscription.plan_change_scheduled';
+    | 'subscription.plan_changed' | 'subscription.plan_change_scheduled' | 'subscription.cancel_scheduled';
 
   /** Fields every webhook carries. */
   interface WebhookEnvelope {
@@ -137,6 +138,13 @@ declare module 'gembapay' {
       currency: string;
       amountOriginal?: number | null;
       currencyOriginal?: string | null;
+      /**
+       * The amount actually CHARGED (since API 2026-12-26), present only when it was charged in the order currency
+       * (currencyPaid === currencyOriginal). Absent when the provider charged another currency (PayPal takes RON, TRY …
+       * in EUR) — then amount/currency are that charge. Compare it with your order total only in the same currency.
+       */
+      amountPaid?: number;
+      currencyPaid?: string;
       usdAmount: number;
       exchangeRate?: number | null;
       status: 'completed';
@@ -198,17 +206,27 @@ declare module 'gembapay' {
     totals: PartnerStatementTotals[];
   }
 
+  /** Why a refund is not done (since API 2026-12-26); null while succeeded or pending. Unknown future values are possible. */
+  export type RefundFailureCode =
+    | 'provider_auth_error' | 'provider_not_configured' | 'provider_unavailable' | 'provider_declined'
+    | 'provider_reported_failure' | 'not_confirmed_in_time' | 'refund_unavailable' | 'provider_error' | (string & {});
+
   export interface Refund {
     id: string;
     orderId: string;
     amount: number;
+    /** The currency the customer was charged in (the refund is always in it) — may differ from the order currency */
     currency: string;
     status: 'succeeded' | 'pending' | 'failed';
     reason: string | null;
     source: 'api' | 'dashboard' | 'provider';
     provider: 'stripe' | 'paypal';
     providerRefundId: string | null;
+    failureCode: RefundFailureCode | null;
+    /** A fixed English text for failureCode (pending: what it waits for); never the provider's raw message */
     failureReason: string | null;
+    /** The provider's own reason code when it is a plain identifier (Stripe expired_or_canceled_card, PayPal REFUND_AMOUNT_EXCEEDED) */
+    providerFailureCode: string | null;
     testMode: boolean;
     createdAt: string;
   }
@@ -228,6 +246,18 @@ declare module 'gembapay' {
   export interface PaymentRefundedEvent extends WebhookEnvelope {
     event: 'payment.refunded';
     refund: Refund;
+    payment: PaymentSummary & { refundedTotal: number; remaining: number; fullyRefunded: boolean };
+  }
+
+  /**
+   * A refund you were told about — payment.refunded (succeeded), or `pending` in the answer to your own refund request —
+   * FAILED later at Stripe or PayPal: the money did not reach the customer (since API 2026-12-26, opt-in).
+   * `payment` is the state after the failure (the amount counts as refundable again).
+   */
+  export interface PaymentRefundFailedEvent extends WebhookEnvelope {
+    event: 'payment.refund_failed';
+    previousStatus: 'succeeded' | 'pending';
+    refund: Refund & { status: 'failed' };
     payment: PaymentSummary & { refundedTotal: number; remaining: number; fullyRefunded: boolean };
   }
 
@@ -276,7 +306,7 @@ declare module 'gembapay' {
   /** Subscription events use a flat payload (no `payment`, no orderId). */
   export interface SubscriptionEvent {
     event: 'subscription.activated' | 'subscription.payment' | 'subscription.payment_failed' | 'subscription.canceled'
-      | 'subscription.plan_changed' | 'subscription.plan_change_scheduled';
+      | 'subscription.plan_changed' | 'subscription.plan_change_scheduled' | 'subscription.cancel_scheduled';
     /** Unique per event (since 15.12.2026; earlier lifecycle events reused the subscription id) — de-duplicate by it. */
     eventId: string;
     subscriptionId: string;
@@ -311,20 +341,27 @@ declare module 'gembapay' {
     /** subscription.plan_changed: provider reference of the prorated charge, null when nothing was charged */
     proratedRef?: string | null;
     scheduled?: boolean;
+    /** plan-change events; subscription.cancel_scheduled: when the subscription ends (the end of the paid period) */
     effectiveAt?: string | null;
+    /** subscription.cancel_scheduled: always true */
+    cancelAtPeriodEnd?: boolean;
+    /** subscription.cancel_scheduled: who asked */
+    canceledBy?: 'customer' | 'merchant' | (string & {});
     /** true only for dashboard "Send test" samples (eventId 'evt_test_…') - never act on them */
     test?: boolean;
     timestamp: string;
   }
 
   export type WebhookEvent =
-    | PaymentCompletedEvent | PaymentRefundedEvent | PaymentFailedEvent | PaymentExpiredEvent
+    | PaymentCompletedEvent | PaymentRefundedEvent | PaymentRefundFailedEvent | PaymentFailedEvent | PaymentExpiredEvent
     | DisputeEvent | SubscriptionEvent;
 
   export interface CreateRefundParams {
     orderId: string;
-    /** In the payment currency; omit to refund everything still refundable */
+    /** In the currency the payment was charged in; omit to refund everything still refundable */
     amount?: number | string;
+    /** Since 1.9.9: ISO code the amount is in — must be the charge currency (else 400 currency_mismatch); omitted = the charge currency */
+    currency?: string;
     reason?: string;
   }
 
@@ -457,10 +494,28 @@ declare module 'gembapay' {
     intervalCount?: number;
   }
 
+  /**
+   * Error codes of the API (not complete — new ones can appear) and of this SDK.
+   * Provider errors (since API 2026-12-26): a payment provider's own HTTP status and text never reach you — 502
+   * provider_auth_error / provider_not_configured / provider_unavailable / provider_error, or 400 provider_declined, with
+   * `body.providerCode` when the provider gave a plain reason code. Refund currency: currency_mismatch / currency_required
+   * (`body.chargeCurrency`), invalid_currency. auth_unavailable (503) and session_* (401) come from dashboard sign-in, not
+   * from API keys.
+   */
+  export type GembaPayErrorCode =
+    | 'NO_PAYMENT_METHOD' | 'kyc_required' | 'monthly_limit_reached' | 'daily_limit_reached' | 'merchant_suspended'
+    | 'missing_scope' | 'rate_limited' | 'idempotency_key_required' | 'idempotency_key_reused' | 'idempotency_in_progress'
+    | 'payment_not_found' | 'not_refundable' | 'already_refunded' | 'amount_too_large' | 'invalid_amount' | 'unsupported_provider'
+    | 'refund_unavailable' | 'refund_not_found' | 'currency_mismatch' | 'currency_required' | 'invalid_currency'
+    | 'provider_auth_error' | 'provider_not_configured' | 'provider_unavailable' | 'provider_declined' | 'provider_error'
+    | 'auth_unavailable' | 'session_missing' | 'session_invalid' | 'session_2fa_pending' | 'session_account_inactive' | 'session_ended'
+    | 'missing_param' | 'invalid_param' | 'invalid_base_url' | 'invalid_signature' | 'network_error' | 'timeout' | 'http_error' | 'parse_error'
+    | (string & {});
+
   export class GembaPayError extends Error {
     statusCode: number | null;
-    /** API code (e.g. 'NO_PAYMENT_METHOD', 'kyc_required', 'monthly_limit_reached', 'daily_limit_reached', 'merchant_suspended', 'missing_scope', 'rate_limited') or an SDK code */
-    code: string | null;
+    /** API code (see GembaPayErrorCode) or an SDK code */
+    code: GembaPayErrorCode | null;
     /** Parsed error body (or raw text) from the API, if any */
     body: any;
     constructor(message: string, statusCode?: number | null, code?: string | null, body?: any);

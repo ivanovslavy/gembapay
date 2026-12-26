@@ -698,7 +698,7 @@ See [WordPress Plugin Documentation](wordpress-plugin.md) for installation and c
 
 **Quick Install:**
 1. Plugins → Add New → search "Ivanov Payment Gateway with GembaPay", or upload the ZIP from
-   https://gembapay.com/ivanov-payment-gateway-with-gembapay.zip
+   https://gembapay.com/ivanov-payment-gateway-with-gembapay-1.6.7.zip
 2. Activate, then WooCommerce → Settings → Payments → GembaPay: API key + webhook secret
 3. Copy the plugin's webhook URL into the GembaPay dashboard (Settings → Webhook Settings)
 

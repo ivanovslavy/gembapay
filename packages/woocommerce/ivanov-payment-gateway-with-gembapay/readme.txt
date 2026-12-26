@@ -2,9 +2,9 @@
 Contributors: gembapay
 Tags: woocommerce, payment gateway, apple pay, google pay, revolut pay
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.6.6
+Stable tag: 1.6.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -66,7 +66,7 @@ The payment request stays payable for 24 hours, or for the payment time limit yo
 2. Enable the payment method and enter your GembaPay test API key (gembapay_test_...) and/or live API key (gembapay_live_...), and the webhook secret (whsec_...)
 3. Tick "Test mode" to take sandbox payments with the test key; untick it to go live
 4. Copy the Webhook URL shown on that page into your GembaPay dashboard (Webhooks)
-5. In the GembaPay dashboard under Webhooks, switch on payment.refunded, payment.expired, dispute.created and dispute.closed (payment.completed is always on)
+5. In the GembaPay dashboard under Webhooks, switch on payment.refunded, payment.refund_failed, payment.expired, dispute.created and dispute.closed (payment.completed is always on)
 6. To refund from WooCommerce, give your API keys the "refunds:write" permission (GembaPay dashboard > API Keys > Permissions)
 
 == Frequently Asked Questions ==
@@ -92,6 +92,8 @@ Payments settle directly into your own connected Stripe or PayPal account. Gemba
 = How do refunds work? =
 
 Use the Refund button on the WooCommerce order, for the full amount or part of it. The refund is made through GembaPay and the money goes back to the customer's card or PayPal account. Refunds made in the GembaPay dashboard or directly in your Stripe or PayPal account are also added to the order automatically, once the payment.refunded webhook is switched on.
+
+PayPal does not accept every currency: an order in such a currency (e.g. RON) is charged in EUR, and GembaPay refunds in the currency the customer was charged in. Such an order can be refunded in full from WooCommerce; make a partial refund in the GembaPay dashboard (in EUR) and record it on the order with "Refund manually". If Stripe or PayPal later reports that a refund failed, the payment.refund_failed webhook adds a note to the order.
 
 = What happens when a customer disputes a payment? =
 
@@ -126,8 +128,8 @@ Rotate it in the GembaPay dashboard and paste the new secret into the plugin set
 This plugin connects to the GembaPay API (https://api.gembapay.com), operated by GEMBA LTD, to take payments and refunds. It is required for the plugin to work.
 
 * **When a customer places an order with GembaPay**, the plugin sends the order ID, the order total, the currency, a short description ("Order #123") and metadata (the WooCommerce order ID and order number, plus anything a site adds with the `gembapay_payment_metadata` filter) to GembaPay, which returns the checkout page address. The customer is then redirected to the GembaPay checkout page (https://payment.gembapay.com), where they enter their payment details for Stripe or PayPal.
-* **When you refund an order from WooCommerce**, the plugin sends the GembaPay order ID, the refund amount and the reason you entered.
-* **GembaPay sends webhooks to your shop** (the Webhook URL shown on the plugin settings page) when a payment is completed, refunded, expired or disputed.
+* **When you refund an order from WooCommerce**, the plugin sends the GembaPay order ID, the refund amount, the currency of the payment and the reason you entered.
+* **GembaPay sends webhooks to your shop** (the Webhook URL shown on the plugin settings page) when a payment is completed, refunded, expired or disputed, or when a refund fails.
 
 Your API key is sent with each request to identify your merchant account. No other customer data is sent by the plugin.
 
@@ -144,6 +146,17 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 4. Order details with transaction info
 
 == Changelog ==
+
+= 1.6.7 =
+* Fix (refunds in another currency): when PayPal took a payment in EUR because it does not accept the order currency (e.g. RON), a partial refund from WooCommerce refunded the RON amount as EUR — about five times too much — and a full refund failed. The plugin now remembers the currency the customer was charged in and sends it with every refund. Such an order is refunded in full from WooCommerce; a partial refund is refused with an explanation (make it in the GembaPay dashboard in the charged currency and record it with "Refund manually").
+* Fix: a refund made in the GembaPay dashboard (or Stripe / PayPal) in another currency than the order is no longer recorded with the wrong amount: the whole payment refunded marks the rest of the order refunded; a partial one adds a note for you.
+* New: payment.refund_failed — when Stripe or PayPal reports that a refund failed after all, a note on the order says the money did not reach the customer. The order status is not changed. Switch the event on in the GembaPay dashboard (Webhooks). A refund that the provider has not confirmed yet is marked "pending" in its note.
+* Fix: a refund, failed refund or dispute of a duplicate payment (the customer paid twice, e.g. in two tabs, and you refunded the duplicate) no longer marks the real order refunded or puts it on hold — only a note is added.
+* Fix: a second payment no longer completes an order that was already paid and is now on hold (dispute) or refunded; the attempt that paid the order is recorded only after the amount and mode checks.
+* Fix: a refund from WooCommerce uses the test or live key of the payment that was actually paid, and its Idempotency-Key is unique per shop (two shops on one GembaPay account) and is reused only to retry a refund whose outcome is unknown.
+* The charged amount (amountPaid / currencyPaid) is compared with the order total only in the same currency.
+* A webhook for a deleted order is acknowledged instead of being retried for 72 hours; two payment attempts started in the same second no longer get the same GembaPay order ID.
+* Tested with WordPress 7.2 and WooCommerce 11.4.
 
 = 1.6.6 =
 * Security: the API keys and the webhook secret are no longer printed into the settings page. The fields stay empty; leave one empty to keep the saved value, type to replace it, or tick "Remove the saved value". They can also be set in wp-config.php (GEMBAPAY_API_KEY, GEMBAPAY_TEST_API_KEY, GEMBAPAY_WEBHOOK_SECRET).
@@ -214,6 +227,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.6.7 =
+Fixes refunds of orders that PayPal charged in another currency (e.g. RON orders paid in EUR) and duplicate-payment refunds marking the real order refunded. Recommended for every shop. Switch on payment.refund_failed in the GembaPay dashboard.
 
 = 1.6.6 =
 Security and webhook hardening. Your saved keys stay; the settings page no longer shows them.

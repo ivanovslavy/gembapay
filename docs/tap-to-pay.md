@@ -63,6 +63,11 @@ Updates install over the previous version and keep the pairing.
 From 0.3.6 the app accepts the GembaPay API only through its known certificate authorities (certificate pinning) and
 blocks screenshots and screen recording of its own screen (amounts, pairing code). The release build is minified (R8).
 
+0.3.7 (26.12.2026): **Cancel sale** keeps the sale on the phone until GembaPay confirms the cancellation (no answer →
+the cancellation is saved and sent again automatically, also after a restart), so a sale can never be lost or paid
+twice; the reader starts again by itself after a network or server error; a failed sales list says so instead of
+looking empty; the app no longer asks for Bluetooth permissions (Tap to Pay does not need them).
+
 ---
 
 ## Connect the phone

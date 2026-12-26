@@ -56,7 +56,7 @@ account**. GEMBA LTD never holds, controls, or has access to merchant or custome
 
 **Merchant Tools**
 
-- Dashboard with transaction analytics
+- Dashboard with transaction analytics and CSV export (amount in EUR, charged amount and currency, status in the dashboard language)
 - API key management
 - Webhook configuration with signed events
 - Multi-currency pricing (70 currencies)
@@ -81,6 +81,8 @@ account**. GEMBA LTD never holds, controls, or has access to merchant or custome
 - Rate limiting and abuse protection
 - Automatic failover to a standby server in a second EU data centre, with split-brain protection (a primary that loses both the witness and the standby turns read-only) and PostgreSQL streaming replication over TLS 1.3 with verified certificates
 - SPF `-all`, DKIM and DMARC `reject` for gembapay.com mail
+- Encrypted off-site backups, including a continuous backup of every database change with point-in-time recovery (tested)
+- Least-privilege database logins, hard deadlines on every outgoing call, Node.js 22 LTS on every service
 
 ---
 
@@ -119,7 +121,8 @@ account**. GEMBA LTD never holds, controls, or has access to merchant or custome
 ```
 
 GembaPay sits between the merchant's system and the payment providers. It creates the payment,
-hosts the unified checkout page (English, Bulgarian, Spanish; light and dark theme), records the
+hosts the unified checkout page (English, Bulgarian, Spanish — error messages and money format included; light and
+dark theme; built to WCAG 2.1 AA), records the
 order, and notifies the merchant. It is never in the path of the money itself.
 
 ---
@@ -208,7 +211,7 @@ Details: [integration guide](docs/integration.md).
 
 | Package                                      | Location                    |
 | -------------------------------------------- | --------------------------- |
-| Node.js SDK — npm package [`gembapay`](https://www.npmjs.com/package/gembapay) 1.9.9 | [`packages/npm/`](packages/npm/) |
+| Node.js SDK — npm package [`gembapay`](https://www.npmjs.com/package/gembapay) 1.9.10 | [`packages/npm/`](packages/npm/) |
 | PHP SDK — Composer package [`gembapay/gembapay-php`](https://packagist.org/packages/gembapay/gembapay-php) 1.4.7 | Packagist |
 | WooCommerce plugin 1.6.7                      | [`packages/woocommerce/`](packages/woocommerce/) |
 | GembaPay Tap 0.3.6 — Android app for Tap to Pay | [Releases](https://github.com/ivanovslavy/gembapay/releases) (tag `tap-android-v…`) · [guide](docs/tap-to-pay.md) |

@@ -47,7 +47,10 @@ Shown on the lines when present: `partnerFeePercent`, `eventId`, `ticketCount`, 
 open a partner for the lines. Download **CSV** or **PDF** for one partner or for all partners (labels in
 English, Bulgarian or Spanish — the dashboard language).
 
-The transactions page shows the metadata of each payment, and the transactions CSV has a *Metadata* column.
+The transactions page shows the metadata of each payment, and the transactions CSV has a *Metadata* column. The CSV
+(dashboard → Transactions → Export) has the columns Date, Order ID, Amount (EUR), Charged amount, Currency, Method,
+Network, Status, Reference, Metadata and Mode — labels and statuses in the dashboard language, amounts as plain numbers
+with a dot as decimal separator and the currency in its own column.
 
 ## Through the API
 

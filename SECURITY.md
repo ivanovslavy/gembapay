@@ -49,18 +49,25 @@ If you discover a security vulnerability in GembaPay, please report it responsib
 - HSTS for one year on all subdomains; a strict Content Security Policy with a new nonce on every response on gembapay.com; the hosted checkout cannot be framed
 - SPF `-all`, DKIM and DMARC `reject` for gembapay.com, MTA-STS enforced
 - Automatic failover to a standby server in a second EU data centre, confirmed by an independent witness and Cloudflare health checks; a primary that can reach neither the witness nor the standby turns read-only within 45 seconds (split-brain protection)
-- Database replication over TLS 1.3 with certificates verified on both sides against GembaPay's own certificate authority; an alert when the standby falls behind; encrypted backups kept off-site
+- Database replication over TLS 1.3 with certificates verified on both sides against GembaPay's own certificate authority; an alert when the standby falls behind
+- Encrypted backups kept off-site (decryption key held offline), including a continuous encrypted off-site backup of every database change with point-in-time recovery — a full restore and a restore to an exact second were tested in December 2026; the servers can only add to the backup store, never read it back or delete from it
+- Least-privilege database access: the application's login can only read and write records (no schema changes — migrations run through a separate login), the internal SQL console uses its own read-only login without access to secrets, and database connections are limited per application with a reserve kept for GembaPay
+- Hard deadlines on every outgoing call (PayPal, merchant webhooks, Cloudflare Turnstile), so a slow or silent party cannot hold the platform
+- The monthly website check of approved merchants runs in a throwaway, locked-down browser container with no access to the internal network
+- All GembaPay services run on Node.js 22 LTS
 - The GembaPay Tap app (0.3.6) pins the API's certificate authorities, blocks screen capture, and "Disconnect this phone" revokes the phone's key on the server
 
 **Webhook Security**
 - HMAC-SHA256 signature verification on every outgoing event
 - Replay attack prevention
-- Timeout handling and bounded retries
+- Each delivery attempt: 15-second idle timeout, 20-second total deadline, the answer read up to 64 KB; redirects are not followed
+- Bounded retries: 3 immediate attempts, then about once an hour for 72 hours
 
 **Payment Link Integrity**
-- Single-use links are atomically reserved for one payer while a checkout is in progress, so they cannot be paid twice — a concurrent checkout is rejected until the short reservation expires (it expires automatically if the payer does not complete)
-- Duplicate-payment detection: the first completed payment claims a single-use link; any later payment is flagged as a refundable overpayment, excluded from the link's usage total, and the merchant is notified
-- Multi-use links enforce their usage-count and total-amount limits
+- Single-use links are atomically reserved for one payer while a checkout is in progress (about 35 minutes, longer only while that payer's card session is still open), so they cannot be paid twice — a concurrent checkout is rejected until the reservation expires (it expires automatically if the payer does not complete)
+- Multi-use links enforce their usage-count and total-amount limits; the total-amount limit counts the payment being made
+- Extra payments: the first completed payment claims a single-use link; a payment a link can no longer take (a second payment on a paid single-use link, or one past a multi-use limit) is excluded from the link's usage total and, for card and PayPal, refunded to the payer in full automatically (`refund.source: "system"`), and the merchant is notified; if the provider refuses the refund, it stays flagged for the merchant to refund
+- A single payment is at most 1,000,000 EUR or its equivalent
 
 ---
 
@@ -86,8 +93,8 @@ provider.
 
 **Database Security**
 - Encrypted connections
-- Regular backups and streaming replication to a failover host
-- Access control lists
+- Encrypted off-site backups with continuous archiving (point-in-time recovery, tested) and streaming replication to a failover host
+- Separate logins: the application can only read and write records, migrations use their own login, per-application connection limits
 - Query parameterization
 
 ---

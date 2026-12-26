@@ -294,10 +294,18 @@ customer to the GembaPay checkout, not to you.
 to show the checkout inside an iframe on your site (Stripe Checkout and PayPal would not run there
 either). Use a redirect or a new tab.
 
-**A second payment for an order that is already paid** (for example the customer paid in two browser tabs)
-is refunded to the customer in full automatically, GembaPay's platform fee included — for card payments and,
-since 26.12.2026, for PayPal as well. It is not recorded as a payment of the order; the order keeps its first
-payment.
+**An order is paid only once.** Since 26.12.2026 the checkout keeps at most one open card (Stripe) session and one
+PayPal order per order; before a PayPal payment is taken, the order's card page is closed — and when the card page has
+already been paid, PayPal is not charged at all (the approval simply expires). No card page opens while a PayPal payment
+of the order is being completed or after the order is paid. Answers the hosted checkout handles itself: `400 already_paid`
+(the order is paid — the page shows it as paid), `409 paypal_in_progress` (card refused for a moment: a PayPal payment is
+being completed), `503 stripe_unavailable` / `checkout_busy` (try again in a moment).
+
+**A second payment that still gets through** (a provider-side edge case) is refunded to the customer in full
+automatically, by card or PayPal. Since 26.12.2026 **GembaPay's platform fee is not returned** on such an automatic
+refund (Terms 6.5 — the same as for any refund); it was returned before. It is not recorded as a payment of the order;
+the order keeps its first payment. A card or PayPal payment whose amount or currency does not match the order is refunded
+the same way.
 
 **Language and theme.** The checkout follows the customer's browser language (English, Bulgarian,
 Spanish) and light/dark setting. To fix them, add `lang=en|bg|es` and/or `theme=light|dark` to the
@@ -583,8 +591,9 @@ you set (`active` / `disabled`).
 A link checkout creates an ordinary payment request with an `orderId` `LNK-<24 hex>`; its
 `payment.completed` webhook and status endpoints work as for any other order. For a **single-use** link that
 request can be paid for about **35 minutes** — as long as the link is reserved for this payer (longer only
-while a card session the payer opened is still open); for a multi-use link, 24 hours. Neither outlives the
-link's own `expiresAt`.
+while a card session the payer opened is still open). The same holds for a multi-use link **with a limit**
+(`maxUses` / `maxTotalAmount`, since 26.12.2026: the open request is that payer's reservation of the limit); a
+multi-use link without a limit gives 24 hours. None outlives the link's own `expiresAt`.
 
 ### Limits and extra payments
 
@@ -595,10 +604,15 @@ Since 26.12.2026:
   at most 10, else `400 link_amount_over_limit` (the hosted page says so in the payer's language).
 - **Fixed amount.** A multi-use link whose **next** payment would take the total past `maxTotalAmount` is
   shown as unavailable with `unavailableReason: "max_total"` — before the payer starts, not after.
+- **Open checkouts hold their share.** On a multi-use link with a limit, every checkout that is still open counts
+  next to the payments already made, until it is paid or ends (about 35 minutes, longer while its card session is
+  open). Two payers can no longer both start within what the link can still take and go past it together: the one who
+  does not fit gets `409 link_unavailable:locked` and the page shows `unavailableReason: "locked"` with `lockedUntil`
+  (when the first open checkout ends).
 - **Extra payments are refunded automatically.** A payment the link cannot absorb — a second payment on a
   single-use link that was already paid, or a payment past a multi-use link's limit — is not counted as a
   sale and, when it was made by **card or PayPal**, is refunded to the payer in full at once (the order
-  becomes `refunded`). You receive the usual [`payment.refunded`](webhooks.md#paymentrefunded) webhook when
+  becomes `refunded`; GembaPay's fee is not returned, as with any refund). You receive the usual [`payment.refunded`](webhooks.md#paymentrefunded) webhook when
   the refund has succeeded (with `refund.source: "system"`) and an e-mail saying the payment was refunded
   automatically. If the provider refuses the refund, the payment stays in `uses` with `overpayment: true`
   and the e-mail asks you to refund it from the dashboard (Refunds).
@@ -611,7 +625,8 @@ You normally do not call these; they are listed for completeness.
   description, methods, customerFields, expiresAt, isTestMode, mode, available, unavailableReason,
   lockedUntil }`. `unavailableReason`: `disabled`, `expired`, `used`, `max_uses`, `max_total` (the total
   is reached, or a fixed-amount link's next payment would go past it), `locked` (a single-use link reserved
-  for about 35 minutes by a payer who is checking out; `lockedUntil` says until when), `no_methods`.
+  for about 35 minutes by a payer who is checking out, or — since 26.12.2026 — a multi-use link whose limit is
+  held by open checkouts; `lockedUntil` says until when), `no_methods`.
 - `POST /api/payment-links/public/:token/checkout` with the enabled customer fields (and `amount` for
   an open-amount link) → `201 { "orderId": "LNK-…", "checkoutPath": "/checkout/<access token>",
   "allowedMethods": [ … ] }`; the page then opens `https://payment.gembapay.com{checkoutPath}`.

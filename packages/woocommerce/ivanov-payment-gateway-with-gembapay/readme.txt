@@ -4,7 +4,7 @@ Tags: woocommerce, payment gateway, apple pay, google pay, revolut pay
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.6.7
+Stable tag: 1.6.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -147,6 +147,10 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 
 == Changelog ==
 
+= 1.6.8 =
+* The settings page points to the new place of the webhook secret in the GembaPay dashboard: Webhooks → Endpoint and secret (all webhook settings are now on one page).
+* Readme: where to paste the webhook URL, the currency FAQ, failed refunds update the order.
+
 = 1.6.7 =
 * Fix (refunds in another currency): when PayPal took a payment in EUR because it does not accept the order currency (e.g. RON), a partial refund from WooCommerce refunded the RON amount as EUR — about five times too much — and a full refund failed. The plugin now remembers the currency the customer was charged in and sends it with every refund. Such an order is refunded in full from WooCommerce; a partial refund is refused with an explanation (make it in the GembaPay dashboard in the charged currency and record it with "Refund manually").
 * Fix: a refund made in the GembaPay dashboard (or Stripe / PayPal) in another currency than the order is no longer recorded with the wrong amount: the whole payment refunded marks the rest of the order refunded; a partial one adds a note for you.
@@ -227,6 +231,9 @@ Card payments are processed by Stripe (https://stripe.com/legal, https://stripe.
 * Initial release
 
 == Upgrade Notice ==
+
+= 1.6.8 =
+Text only: the settings page shows the new place of the webhook secret in the GembaPay dashboard. No change to payments.
 
 = 1.6.7 =
 Fixes refunds of orders that PayPal charged in another currency (e.g. RON orders paid in EUR) and duplicate-payment refunds marking the real order refunded. Recommended for every shop. Switch on payment.refund_failed in the GembaPay dashboard.

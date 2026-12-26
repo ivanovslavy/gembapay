@@ -159,7 +159,7 @@ class GembaPay_Gateway extends WC_Payment_Gateway {
 			'webhook_secret'  => array(
 				'title'       => __( 'Webhook secret', 'ivanov-payment-gateway-with-gembapay' ),
 				'type'        => 'gembapay_secret',
-				'description' => __( 'GembaPay dashboard → Payment Settings → Webhook Settings (Generate; starts with whsec_). Choose the events on the dashboard\'s Webhooks page. The same secret signs test and live webhooks. After you rotate it, GembaPay keeps signing with the old one too for 24 hours — paste the new one here within that time.', 'ivanov-payment-gateway-with-gembapay' ),
+				'description' => __( 'GembaPay dashboard → Webhooks → Endpoint and secret (Generate; starts with whsec_). The events are chosen on the same page. The same secret signs test and live webhooks. After you rotate it, GembaPay keeps signing with the old one too for 24 hours — paste the new one here within that time.', 'ivanov-payment-gateway-with-gembapay' ),
 				'default'     => '',
 			),
 			'webhook_url'     => array(

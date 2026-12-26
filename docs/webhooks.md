@@ -387,7 +387,7 @@ in your Stripe / PayPal account. **One webhook per refund**, also for partial re
 | `refund.amount` / `currency` | This refund, in the currency the customer was **charged** in (`payment.currency` of `payment.completed`). That can differ from your order currency: a PayPal payment in a currency PayPal does not take is charged — and refunded — in EUR. |
 | `refund.status` | `succeeded`. A refund the provider has not confirmed yet is announced when it succeeds (since 25.12.2026); one that then fails sends [`payment.refund_failed`](#paymentrefund_failed). |
 | `refund.failureCode`, `failureReason`, `providerFailureCode` | `null` here; see `payment.refund_failed`. |
-| `refund.source` | `api`, `dashboard`, or `provider` (made in your Stripe/PayPal account). |
+| `refund.source` | `api`, `dashboard`, `provider` (made in your Stripe/PayPal account), or `system` — refunded automatically by GembaPay (an extra payment on a payment link, since 26.12.2026; see [Limits and extra payments](api-reference.md#limits-and-extra-payments)). |
 | `payment.reference` | The provider payment id (same value as `txHash` in `payment.completed`). |
 | `payment.refundedTotal`, `remaining`, `fullyRefunded` | Totals **after** this refund. |
 

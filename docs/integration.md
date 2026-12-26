@@ -290,6 +290,19 @@ The link is hosted at `https://payment.gembapay.com/link/<token>`. Share the URL
 | Single-use | Closes automatically after one successful payment | One-off invoice for a product or service |
 | Multi-use | Stays open; many people can pay; optional max-uses and max-total limits | Donations, recurring collection, tip jar |
 
+**Amounts and limits** (since 26.12.2026). A single payment can be at most **1,000,000 EUR or its equivalent** —
+for a fixed amount this is checked when you create the link, for an open amount when the payer pays. A
+total-amount limit counts the payment being made: with a limit of 100 and 90 collected, a payer can pay at most 10
+(the page tells them), and a fixed-amount link closes as soon as its next payment would go past the limit.
+A single-use link is reserved for the payer who started paying for about 35 minutes; others see it as busy until
+then.
+
+**Extra payments are refunded automatically.** If a payment arrives that the link cannot take — a second payment on
+a single-use link that was already paid, or a payment past a multi-use link's limit — it is not counted as a sale.
+When it was paid by card or PayPal, GembaPay refunds it to the payer in full at once and e-mails you that it was
+refunded automatically (your server gets a `payment.refunded` webhook). Only if the refund cannot be made are you
+asked to refund it from the dashboard.
+
 Developers can create and manage links from their own systems with an API key — see [Payment links](api-reference.md#payment-links).
 
 ---
@@ -363,6 +376,11 @@ Cancellation is **self-service** — no customer account or password. Each merch
 2. They receive a **6-digit code by email**
 3. They enter the code and see the subscription(s) they hold **with that merchant**
 4. They cancel
+
+A code is sent only to an address that has a **live** subscription with you that really started (active, in a
+trial, past due or canceled). To try the Manage page with **test** subscriptions, use your own account or company
+e-mail address — other addresses with only test subscriptions get no code. The page answers the same way in
+every case, so it does not reveal who your subscribers are.
 
 Cancellation is **cancel-at-period-end**: the subscription stays active until the end of the period already paid for, then stops — **no refund** for the current period. The Manage page is **merchant-scoped**: the manage link carries the merchant's token, so the same email used at different merchants only ever shows that merchant's subscriptions. Identity is proven by the 6-digit email code.
 

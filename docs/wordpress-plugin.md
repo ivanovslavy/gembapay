@@ -7,7 +7,7 @@
 ## Overview
 
 **Plugin:** Ivanov Payment Gateway with GembaPay — slug `ivanov-payment-gateway-with-gembapay`
-**Version:** 1.6.7 · WordPress 6.0+ (tested up to 7.2) · WooCommerce 7.0+ (tested up to 11.4) · PHP 8.0+
+**Version:** 1.6.8 · WordPress 6.0+ (tested up to 7.2) · WooCommerce 7.0+ (tested up to 11.4) · PHP 8.0+
 **Download:** [WordPress.org plugin directory](https://wordpress.org/plugins/ivanov-payment-gateway-with-gembapay/) or
 [gembapay.com/ivanov-payment-gateway-with-gembapay-1.6.7.zip](https://gembapay.com/ivanov-payment-gateway-with-gembapay-1.6.7.zip)
 (every release has its version in the file name; the old address without a version redirects to the newest one)

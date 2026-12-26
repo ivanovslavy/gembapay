@@ -200,8 +200,8 @@ unconfirmed until a new code is entered.
 
 In your merchant dashboard:
 
-1. **Stripe:** complete Stripe Connect onboarding (Settings → Payment Methods → Stripe)
-2. **PayPal:** complete PayPal onboarding (Settings → Payment Methods → PayPal)
+1. **Stripe:** complete Stripe Connect onboarding (**Payment Settings → Stripe Payments → Connect Stripe**)
+2. **PayPal:** complete PayPal onboarding (**Payment Settings → PayPal Payments → Connect PayPal**)
 3. Enable the methods you want to offer.
 
 If you disconnect GembaPay from inside your Stripe Dashboard, GembaPay is notified, marks Stripe as **not
@@ -229,8 +229,8 @@ card-only. The method is reported as `revolut_pay`.
 
 **Bancontact, EPS and BLIK** (since 2026-12-22) — the local bank payments of Belgium, Austria and Poland — are offered the
 same way, with nothing to set up: Bancontact and EPS for payments in **EUR**, BLIK for payments in **PLN** (the only currency
-each of them takes). The customer picks the method, approves in their bank (BLIK: a 6-digit code from the bank app) and is
-back on your success page; the money settles to you like a card payment. Stripe shows each one to the customers it fits
+each of them takes). The customer picks the method, approves in their bank (BLIK: a 6-digit code from the bank app) and
+returns to GembaPay's result page; the money settles to you like a card payment. Stripe shows each one to the customers it fits
 (e.g. BLIK when the checkout is in PLN — a customer in Poland sees PLN). One-off payments only. Reported as `bancontact`,
 `eps` and `blik`; refunds work as for a card.
 
@@ -246,7 +246,7 @@ back on your success page; the money settles to you like a card payment. Stripe 
 
 ### Step 4: Set Up Webhooks
 
-Settings → **Webhook Settings**: enter your public `https://` endpoint and save the secret. Then
+**Payment Settings → Webhook Settings**: enter your public `https://` endpoint and save the secret. Then
 **Webhooks**: switch on the events you handle. See [webhooks.md](webhooks.md#setup).
 
 ---
@@ -259,7 +259,9 @@ Settings → **Webhook Settings**: enter your public `https://` endpoint and sav
 | Subscriptions | Recurring / membership billing | None (no-code) |
 | REST API + redirect to the hosted checkout | Custom applications | Low–Medium |
 | npm SDK (`gembapay`) | Node.js backends | Low |
+| PHP SDK (`gembapay/gembapay-php`) | PHP / Laravel backends | Low |
 | WordPress Plugin | WooCommerce stores | Low |
+| Tap to Pay (GembaPay Tap app) | In-person card payments on an Android phone — see [Tap to Pay](tap-to-pay.md) | None (no-code) |
 
 The checkout is always the hosted page at `payment.gembapay.com`, opened by redirect or in a new tab —
 it cannot be embedded in an iframe (see [Checkout and redirect](#checkout-and-redirect)).
@@ -278,7 +280,7 @@ If you do not have a website or online store, you can accept payments without wr
 4. Choose **single-use** (one-off) or **multi-use** (reusable, e.g. for donations)
 5. *(Optional)* Set an expiry, a maximum number of uses, or a total-amount limit
 6. Choose which customer details to collect — Name, Email, Phone, Note — each **Off / Optional / Required**, or none at all (e.g. for donations)
-7. Pick **Test** or **Live** mode (Live requires approved KYC; on the Limited tier no new live links once the monthly cap is reached)
+7. Pick **Test** or **Live** mode (Live requires approved KYC; in Limited mode no new live links once the monthly or daily limit is reached)
 8. Save — you get a shareable URL and a QR code
 
 The link is hosted at `https://payment.gembapay.com/link/<token>`. Share the URL or print the QR code; the customer opens it, fills in any required details, and pays with any enabled method. Funds settle directly to you, and you can track status and usage in the dashboard.
@@ -512,6 +514,12 @@ Opening the checkout in a new tab while your own page waits for the result (your
 
 **No iframe.** The checkout is sent with `X-Frame-Options: SAMEORIGIN`, so it cannot be embedded in
 your page. Use a redirect or a new tab.
+
+**One order, one payment.** The checkout lets an order be paid only once: at most one open card session and one PayPal
+order at a time, and a PayPal payment is not taken when the card page has already been paid (or the other way round). A
+second payment that still gets through is refunded to the customer in full automatically and does not count as a payment
+of the order (GembaPay's fee is not returned). Details:
+[An order is paid only once](api-reference.md#checkout-redirect-and-what-happens-after-payment).
 
 ### Handle Webhook
 
@@ -765,7 +773,7 @@ See [WordPress Plugin Documentation](wordpress-plugin.md) for installation and c
 1. Plugins → Add New → search "Ivanov Payment Gateway with GembaPay", or upload the ZIP from
    https://gembapay.com/ivanov-payment-gateway-with-gembapay-1.6.7.zip
 2. Activate, then WooCommerce → Settings → Payments → GembaPay: API key + webhook secret
-3. Copy the plugin's webhook URL into the GembaPay dashboard (Settings → Webhook Settings)
+3. Copy the plugin's webhook URL into the GembaPay dashboard (Payment Settings → Webhook Settings)
 
 ---
 

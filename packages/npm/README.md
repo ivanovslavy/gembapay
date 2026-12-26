@@ -11,7 +11,7 @@ Accept credit cards (via Stripe) and PayPal through a single API. Funds settle d
 
 ## Features
 
-- **One API, two payment methods** — Stripe (cards/Apple Pay/Google Pay) and PayPal
+- **One API, two providers** — Stripe (cards, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact and EPS in EUR, BLIK in PLN) and PayPal
 - **Direct settlement** — Payments route straight into your own Stripe or PayPal account
 - **70 currencies** — Price in any supported currency
 - **Test mode built-in** — Stripe and PayPal sandbox environments for development
@@ -139,6 +139,7 @@ console.log(order.payment && order.payment.paymentMethod); // 'card' | 'apple_pa
 console.log(order.payment && order.payment.provider);      // 'stripe' | 'paypal' — card vs. PayPal from here, not from order.network
 ```
 
+Both read only orders of the key's own mode: a test key never sees a live order (`404`), and the other way round.
 `status.network` / `order.network` are legacy fields; for card and PayPal orders they hold a fixed placeholder
 and do not name the provider. The provider is `order.payment.provider` (and `paymentProvider` in the webhook).
 
@@ -157,7 +158,8 @@ Subscription cycles arrive as `subscription.payment` (flat payload, no `orderId`
 `payment.completed`. Its `reason` is `cycle` (a renewal — extend access by one period) or `plan_change`
 (the prorated difference of an upgrade — money, not a period); it is absent only on older deliveries
 (Stripe before 2026-10-29, PayPal before 2026-12-06), treat those as `cycle`. Each `payment.completed` also carries `payment.paymentMethod`
-(`card`, `apple_pay`, `google_pay`, `link`, or `null` for PayPal).
+(`card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, `bancontact`, `eps`, `blik`, `card_present` for Tap to Pay, or
+`null` for PayPal).
 
 ```javascript
 const express = require('express');
@@ -241,7 +243,7 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
 
 ### Refunds
 
-Full or partial refunds of card (incl. Apple Pay / Google Pay) and PayPal payments. The API key needs
+Full or partial refunds of card (incl. Apple Pay, Google Pay, Link, Revolut Pay, Bancontact, EPS, BLIK, Tap to Pay) and PayPal payments. The API key needs
 the **`refunds:write`** permission (Dashboard → API Keys → Permissions).
 
 The amount is in the currency the customer was **charged** in, which can differ from your order currency: PayPal
@@ -296,10 +298,16 @@ console.log(plan.subscribeUrl);        // https://payment.gembapay.com/sub/<toke
 // or start a subscription from your server and redirect the customer:
 const { url } = await gembapay.subscribe(plan.token, { email: 'jane@example.com', method: 'stripe' });
 
-await gembapay.repricePlan(plan.token, 24.99);                 // everyone, from the next renewal
+await gembapay.repricePlan(plan.token, 24.99);   // new subscribers at once; existing ones: lower → next renewal,
+                                                 // higher → only after each customer accepts it by e-mail
 await gembapay.changeSubscriptionPlan(subscriptionId, otherPlan.token);   // needs subscriptions:change_plan
 await gembapay.cancelSubscription(subscriptionId);             // at the end of the paid period
 ```
+
+A price is never raised without the customer's consent: a re-price upwards or a move to a dearer plan e-mails the
+customer a consent link and changes nothing until they accept (the answer says so — `priceIncrease` /
+`consentRequested` for a re-price, `consentRequired: true` for a plan change); a cheaper plan applies at the next
+renewal. See [Price increases need the customer's consent](https://github.com/ivanovslavy/gembapay/blob/main/docs/api-reference.md#price-increases-need-the-customers-consent).
 
 `subscriptionId` comes from the `subscription.*` webhooks. With a repeated `externalRef` the existing
 plan is returned without `subscribeUrl` — build it from `plan.token`.
@@ -344,7 +352,9 @@ A payment provider's own status and text never reach you: a provider problem is 
 Common cases: `401` invalid, disabled or expired key · `403 kyc_required` (live key before KYC is approved) ·
 `403 monthly_limit_reached` / `403 daily_limit_reached` (Limited mode; `err.body.limits` holds the limits and
 what is used) · `403 merchant_suspended` (the account is suspended — every key, test and live, is refused) ·
-`400 NO_PAYMENT_METHOD` · `409 Order ID already exists` · `403 missing_scope` (v1 write without the permission).
+`400 NO_PAYMENT_METHOD` · `400 AMOUNT_TOO_LARGE` (more than 1,000,000 EUR or its equivalent) · `409 Order ID already exists` ·
+`403 missing_scope` (v1 write without the permission) · `503 read_only_failover` (GembaPay is briefly on its standby
+server — retry after `Retry-After` seconds).
 Full list: [API reference → Errors](https://github.com/ivanovslavy/gembapay/blob/main/docs/api-reference.md#errors).
 
 ```javascript
@@ -441,11 +451,10 @@ app.listen(3000);
 | `getStats()` | Merchant statistics (last 30 days) |
 | `getPartnerStatement({ month, partnerRef? })` | Partner statement of a month (JSON) |
 | `downloadPartnerStatement({ month, partnerRef?, format?, lang? })` | The statement as a CSV / PDF `Buffer` |
-| `createPlan(params)` / `listPlans()` | Subscription plans |
+| `createPlan(params)` / `listPlans()` | Subscription plans (`createPlan`, `subscribe`, `repricePlan`, `cancelSubscription` need `subscriptions:write`) |
 | `subscribe(planToken, { email, method?, firstChargeDiscount? })` | Start a subscription → `url` |
-| `repricePlan(planToken, amount)` | New price for everyone on the plan |
+| `repricePlan(planToken, amount)` | New price of a plan (an increase needs each existing customer's consent) |
 | `cancelSubscription(id)` | Cancel at period end |
-| `createPlan` / `subscribe` / `repricePlan` / `cancelSubscription` | Plans and subscribers (`subscriptions:write`) |
 | `changeSubscriptionPlan(id, planToken, { idempotencyKey }?)` / `cancelScheduledPlanChange(id)` | Up/downgrade (`subscriptions:change_plan`) |
 | `listTransactions()` | Deprecated — dashboard-only, always rejects |
 | `createRefund(params, { idempotencyKey }?)` | Full / partial refund (`refunds:write`) |
@@ -463,7 +472,7 @@ app.listen(3000);
 
 | Method | Fee |
 |--------|-----|
-| Stripe (Cards, Apple Pay, Google Pay) | 1% + €0.20 + Stripe fees |
+| Stripe (Cards, Apple Pay, Google Pay, Link, Revolut Pay, Bancontact, EPS, BLIK) | 1% + €0.20 + Stripe fees |
 | PayPal (Balance, Bank, Pay Later) | 1% + €0.20 + PayPal fees |
 | Subscriptions (Stripe or PayPal) | 1% per billing cycle, no fixed part + Stripe / PayPal fees |
 

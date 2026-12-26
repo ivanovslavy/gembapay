@@ -40,7 +40,7 @@ Every webhook is **signed**. Verify the signature before you trust the content �
 
 ## Setup
 
-1. Dashboard → **Settings** → **Webhook Settings**: enter your endpoint URL and press **Generate**
+1. Dashboard → **Payment Settings** → **Webhook Settings**: enter your endpoint URL and press **Generate**
    for a secret (or keep the one shown), then save.
 2. Dashboard → **Webhooks**: switch on the events your integration handles, press **Save events**.
 3. Press **Send test** next to an event to see a sample arrive at your endpoint.
@@ -379,7 +379,8 @@ in your Stripe / PayPal account. **One webhook per refund**, also for partial re
     "fullyRefunded": false,
     "paymentProvider": "stripe",
     "paymentMethod": "card",
-    "reference": "pi_3USu8UDUd5fD8ypl1ZzHMnKW"
+    "reference": "pi_3USu8UDUd5fD8ypl1ZzHMnKW",
+    "metadata": null
   }
 }
 ```
@@ -393,6 +394,7 @@ in your Stripe / PayPal account. **One webhook per refund**, also for partial re
 | `refund.source` | `api`, `dashboard`, `provider` (made in your Stripe/PayPal account), or `system` — refunded automatically by GembaPay (an extra payment on a payment link, since 26.12.2026; see [Limits and extra payments](api-reference.md#limits-and-extra-payments)). `refund.amount` is the full charge; GembaPay's fee is not returned on any refund (Terms 6.5), so your provider balance goes down by the full amount. |
 | `payment.reference` | The provider payment id (same value as `txHash` in `payment.completed`). |
 | `payment.refundedTotal`, `remaining`, `fullyRefunded` | Totals **after** this refund. |
+| `payment.metadata` | The metadata of the payment request, or `null` — see [Payment metadata](#payment-metadata). |
 
 **Handle:** record the refund once per `refund.id`; restock / cancel the order when
 `payment.fullyRefunded` is `true`, record a partial refund otherwise. Refunds made outside GembaPay
@@ -441,8 +443,7 @@ silent.
     "fullyRefunded": false,
     "paymentProvider": "stripe",
     "paymentMethod": "card",
-    "reference": "pi_3USu8UDUd5fD8ypl1ZzHMnKW",
-    "metadata": null
+    "reference": "pi_3USu8UDUd5fD8ypl1ZzHMnKW"
   }
 }
 ```
@@ -455,6 +456,8 @@ silent.
 | `refund.failureReason` | A fixed English text for `failureCode` — never the provider's raw message. |
 | `refund.providerFailureCode` | The provider's own reason code when it is a plain identifier (Stripe `expired_or_canceled_card`, `insufficient_funds` …), else `null`. |
 | `payment.refundedTotal`, `remaining`, `fullyRefunded` | Totals **after** the failure: the amount counts as refundable again. |
+
+`payment.refund_failed` does not carry `payment.metadata`; match it by `refund.id` / `payment.orderId`.
 
 **Handle:** once per `refund.id`. Mark your refund as failed (do not tell the customer the money is on its way), and
 refund again or contact the customer. If you had marked the order fully refunded, it no longer is

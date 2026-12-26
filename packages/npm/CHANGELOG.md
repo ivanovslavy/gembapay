@@ -1,5 +1,15 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.11 — 2026-12-26
+
+**Types and docs** (no code change)
+- `repricePlan()` answer: `priceIncrease`, `consentRequested`, `consentUnreachable`, `unchanged` — a higher price is offered to
+  each subscriber and applies only after they accept; `changeSubscriptionPlan()` answer: `consentRequired`, `offerExpiresAt`.
+- `GembaPayErrorCode`: `AMOUNT_TOO_LARGE`, `currency_conversion_failed`, `read_only_failover`, `customer_unreachable`,
+  `consent_email_failed`.
+- `payment.refund_failed` now carries `payment.metadata` like every payment event (API change of 26.12.2026).
+- README brought in line with the API (reads limited to the key's mode, the €1,000,000 ceiling, plan repricing with consent).
+
 ## 1.9.10 — 2026-12-26
 
 **Types**

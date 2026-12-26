@@ -200,8 +200,8 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 **Errors:** `400` `orderId and amount are required` · `Invalid amount - must be a positive number` ·
 `AMOUNT_TOO_LARGE` — `amount exceeds the maximum allowed (1,000,000 EUR)`, or for another currency
 `amount exceeds the maximum allowed (1,000,000 EUR or its equivalent in <currency>)`, e.g. `… in USD)` (since 26.12.2026 the ceiling is
-an EUR equivalent; before it was 1,000,000 units of any currency) · whole-unit currency message · `Currency conversion failed`
-(with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA`; `409 Order ID already exists`;
+an EUR equivalent; before it was 1,000,000 units of any currency) · whole-unit currency message · `currency_conversion_failed`
+(no exchange rate for the currency right now — a fixed text, no internal details; since 26.12.2026) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA`; `409 Order ID already exists`;
 `401`/`403` see [Authentication](#authentication-and-modes); `500 { "error": "Failed to create payment request", "code": "internal_error" }`
 (no details — see [Errors](#errors)).
 

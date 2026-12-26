@@ -443,7 +443,8 @@ silent.
     "fullyRefunded": false,
     "paymentProvider": "stripe",
     "paymentMethod": "card",
-    "reference": "pi_3USu8UDUd5fD8ypl1ZzHMnKW"
+    "reference": "pi_3USu8UDUd5fD8ypl1ZzHMnKW",
+    "metadata": { "partnerRef": "P-7K2M9Q" }
   }
 }
 ```
@@ -457,7 +458,7 @@ silent.
 | `refund.providerFailureCode` | The provider's own reason code when it is a plain identifier (Stripe `expired_or_canceled_card`, `insufficient_funds` …), else `null`. |
 | `payment.refundedTotal`, `remaining`, `fullyRefunded` | Totals **after** the failure: the amount counts as refundable again. |
 
-`payment.refund_failed` does not carry `payment.metadata`; match it by `refund.id` / `payment.orderId`.
+`payment.metadata` is the metadata you sent with the payment request (or `null`), as on every payment event (since 26.12.2026).
 
 **Handle:** once per `refund.id`. Mark your refund as failed (do not tell the customer the money is on its way), and
 refund again or contact the customer. If you had marked the order fully refunded, it no longer is

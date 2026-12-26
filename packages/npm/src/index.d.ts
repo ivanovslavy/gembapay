@@ -493,6 +493,9 @@ declare module 'gembapay' {
     currency?: string;
     interval?: string;
     intervalCount?: number;
+    /** A change to a dearer plan is not applied: the customer was e-mailed an offer and must accept it (`applied: false`). */
+    consentRequired?: boolean;
+    offerExpiresAt?: string;
   }
 
   /**
@@ -510,6 +513,7 @@ declare module 'gembapay' {
     | 'refund_unavailable' | 'refund_not_found' | 'currency_mismatch' | 'currency_required' | 'invalid_currency'
     | 'provider_auth_error' | 'provider_not_configured' | 'provider_unavailable' | 'provider_declined' | 'provider_error'
     | 'auth_unavailable' | 'session_missing' | 'session_invalid' | 'session_2fa_pending' | 'session_account_inactive' | 'session_ended'
+    | 'AMOUNT_TOO_LARGE' | 'currency_conversion_failed' | 'read_only_failover' | 'customer_unreachable' | 'consent_email_failed'
     | 'missing_param' | 'invalid_param' | 'invalid_base_url' | 'invalid_signature' | 'network_error' | 'timeout' | 'http_error' | 'parse_error'
     | (string & {});
 
@@ -562,7 +566,11 @@ declare module 'gembapay' {
     createPlan(params: CreatePlanParams): Promise<Plan>;
     listPlans(): Promise<Plan[]>;
     subscribe(planToken: string, params?: SubscribeParams): Promise<SubscribeResponse>;
-    repricePlan(planToken: string, amount: number): Promise<{ token: string; amount: number; stripePriceId: string; migrated: number; failed: number; total: number }>;
+    /** A lower (or equal) price applies to everyone from the next renewal (`migrated`); a HIGHER price is offered to each subscriber,
+     *  who must accept it (`consentRequested` e-mails sent, `consentUnreachable` without a known e-mail); until then they keep
+     *  their price. `unchanged`: subscribers already at the new price. */
+    repricePlan(planToken: string, amount: number): Promise<{ token: string; amount: number; stripePriceId: string; migrated: number; failed: number; total: number;
+      priceIncrease: boolean; consentRequested: number; consentUnreachable: number; unchanged: number }>;
     cancelSubscription(subscriptionId: string): Promise<{ id: string; cancelAtPeriodEnd: true }>;
     /** Needs "subscriptions:change_plan" */
     changeSubscriptionPlan(subscriptionId: string, planToken: string, options?: IdempotencyOptions): Promise<PlanChangeResponse>;

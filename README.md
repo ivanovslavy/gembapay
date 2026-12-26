@@ -158,6 +158,8 @@ Create a shareable payment link with a QR code from the dashboard — no website
 - **Multi-use** links — many payers on the same link, ideal for donations
 - **Open amount** — let the payer choose how much to pay
 - Optional expiry, customer confirmation email, and full status tracking in the dashboard
+- Up to 1,000,000 EUR (or its equivalent) per payment; a total-amount limit is never exceeded — a payment the link
+  cannot take (e.g. a second payment on a single-use link) is refunded to the payer automatically when made by card or PayPal
 
 ---
 
@@ -170,7 +172,7 @@ Card subscriptions are billed by **Stripe Billing**. PayPal subscriptions are bi
 engine**, which charges the customer's PayPal saved with the merchant at sign-up — retries after 1, 3
 and 5 days, cancellation at the end of the paid period, never two charges for one cycle. GembaPay charges
 1% per billing cycle, with no fixed part, taken at source by Stripe or PayPal. Customers can cancel at any time from the merchant's self-service Manage page using
-a 6-digit email code; cancellation is cancel-at-period-end. A price increase — a move to a dearer plan or a
+a 6-digit email code (sent only to addresses with a live subscription with that merchant); cancellation is cancel-at-period-end. A price increase — a move to a dearer plan or a
 plan re-priced upwards — is never charged without the customer's consent: they get an e-mail with a consent
 link and keep their current price until they accept. Price decreases apply from the next renewal.
 

@@ -14,6 +14,9 @@ asking the API, refund, create payment links and run subscriptions.
 **Checkout host:** `https://payment.gembapay.com`
 **Merchant dashboard:** `https://merchant-dashboard.gembapay.com`
 
+`GET https://api.gembapay.com/` and `GET /api/info` describe the service (name and payment methods);
+since 26.12.2026 they no longer return an application `version` — do not rely on one.
+
 All bodies are JSON (`Content-Type: application/json`). Amounts in responses that come straight
 from the database (`amountUsd`, `amountOriginal` in order records) are **decimal strings**
 (`"13.68"`); parse them as decimals, not floats.
@@ -152,7 +155,7 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `orderId` | string | yes | Your order id. Unique within **your** account across test **and** live — reusing one answers `409 Order ID already exists`. Use a fresh id per payment attempt (e.g. `WC-1234-1732950000`). |
-| `amount` | number or numeric string | yes | Greater than 0, at most 1,000,000, in `currency`. |
+| `amount` | number or numeric string | yes | Greater than 0, in `currency`; at most **1,000,000 EUR or its equivalent** in `currency` (converted at GembaPay's current rate). Above it → `400` with `"code": "AMOUNT_TOO_LARGE"`. |
 | `currency` | string | no | ISO 4217 code, default **`EUR`** (since 2026-12-07; before that `USD` — an integration that relied on the old default must now send `"currency": "USD"`). 70 currencies; list: [`GET /api/customer/currencies`](#currencies-and-conversion). |
 | `description` | string | no | Shown on the checkout. Default `Payment for <orderId>`. |
 | `expiresInMinutes` | integer | no | How long the request can be paid, **5 … 1440** minutes. Default `1440` (24 hours). |
@@ -194,9 +197,12 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 | `expiresAt` | When the request stops being payable: creation + `expiresInMinutes` (default 24 h). |
 
 **Errors:** `400` `orderId and amount are required` · `Invalid amount - must be a positive number` ·
-`amount exceeds the maximum allowed (1,000,000)` · whole-unit currency message · `Currency conversion failed`
+`AMOUNT_TOO_LARGE` — `amount exceeds the maximum allowed (1,000,000 EUR)`, or for another currency
+`amount exceeds the maximum allowed (1,000,000 EUR or its equivalent in USD)` (since 26.12.2026 the ceiling is
+an EUR equivalent; before it was 1,000,000 units of any currency) · whole-unit currency message · `Currency conversion failed`
 (with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA`; `409 Order ID already exists`;
-`401`/`403` see [Authentication](#authentication-and-modes).
+`401`/`403` see [Authentication](#authentication-and-modes); `500 { "error": "Failed to create payment request", "code": "internal_error" }`
+(no details — see [Errors](#errors)).
 
 ### Expiry
 
@@ -287,6 +293,11 @@ customer to the GembaPay checkout, not to you.
 **No iframe.** `payment.gembapay.com` is served with `X-Frame-Options: SAMEORIGIN`, so browsers refuse
 to show the checkout inside an iframe on your site (Stripe Checkout and PayPal would not run there
 either). Use a redirect or a new tab.
+
+**A second payment for an order that is already paid** (for example the customer paid in two browser tabs)
+is refunded to the customer in full automatically, GembaPay's platform fee included — for card payments and,
+since 26.12.2026, for PayPal as well. It is not recorded as a payment of the order; the order keeps its first
+payment.
 
 **Language and theme.** The checkout follows the customer's browser language (English, Bulgarian,
 Spanish) and light/dark setting. To fix them, add `lang=en|bg|es` and/or `theme=light|dark` to the
@@ -463,7 +474,7 @@ settles later — `failureReason` then says what it waits for, `failureCode` is 
 that later fails sends `payment.refund_failed` (switch those events on).
 
 **Refund object fields:** `id`, `orderId`, `amount`, `currency` (the charge currency), `status`
-(`succeeded` | `pending` | `failed`), `reason`, `source` (`api` | `dashboard` | `provider`), `provider`,
+(`succeeded` | `pending` | `failed`), `reason`, `source` (`api` | `dashboard` | `provider` | `system` — refunded automatically by GembaPay, see [Limits and extra payments](#limits-and-extra-payments)), `provider`,
 `providerRefundId`, `failureCode` (why it is not done: `provider_auth_error`, `provider_not_configured`,
 `provider_unavailable`, `provider_declined`, `provider_reported_failure`, `not_confirmed_in_time`,
 `refund_unavailable`, `provider_error`; `null` while succeeded or pending), `failureReason` (a fixed English text —
@@ -526,10 +537,10 @@ API key through `/api/v1/payment-links` (same rules as [Refunds](#refunds-api-v1
 
 | Field | Meaning |
 |-------|---------|
-| `amount` | Fixed amount; omit / `null` / `""` to let the payer choose ("pay what you want"). |
+| `amount` | Fixed amount; omit / `null` / `""` to let the payer choose ("pay what you want"). At most 1,000,000 EUR or its equivalent in `currency` — above it the link is refused with `400` (`amount exceeds the maximum allowed (…)`). |
 | `currency` | ISO code; default your account's default currency, else EUR. |
 | `methods` | Subset of the methods enabled on your account (`stripe`, `paypal`); default all enabled. None left → `400`. |
-| `multiUse`, `maxUses`, `maxTotalAmount` | Single-use (default) or reusable; the limits apply to multi-use links only. |
+| `multiUse`, `maxUses`, `maxTotalAmount` | Single-use (default) or reusable; the limits apply to multi-use links only. `maxTotalAmount` counts the **new** payment too: a link with a limit of 100 that has collected 90 takes at most 10 more (see [Limits and extra payments](#limits-and-extra-payments)). |
 | `expiresAt` | Optional ISO date in the future. |
 | `customerFields` | What the hosted page asks for — each of `name`, `email`, `phone`, `note` as `{ enabled, required }`. Omitted: name + email required, note optional, phone off. |
 | `merchantNotify` | Email you on every payment. |
@@ -570,7 +581,27 @@ you set (`active` / `disabled`).
 | `DELETE /api/v1/payment-links/:id` | `payment_links:write` | `{ "success": true, "ok": true }` — payment history is kept. |
 
 A link checkout creates an ordinary payment request with an `orderId` `LNK-<24 hex>`; its
-`payment.completed` webhook and status endpoints work as for any other order.
+`payment.completed` webhook and status endpoints work as for any other order. For a **single-use** link that
+request can be paid for about **35 minutes** — as long as the link is reserved for this payer (longer only
+while a card session the payer opened is still open); for a multi-use link, 24 hours. Neither outlives the
+link's own `expiresAt`.
+
+### Limits and extra payments
+
+Since 26.12.2026:
+
+- **Open amount.** The amount the payer enters must be at most 1,000,000 EUR or its equivalent (else `400`
+  with the ceiling text) and must fit in what a multi-use link can still take: limit 100 with 90 collected →
+  at most 10, else `400 link_amount_over_limit` (the hosted page says so in the payer's language).
+- **Fixed amount.** A multi-use link whose **next** payment would take the total past `maxTotalAmount` is
+  shown as unavailable with `unavailableReason: "max_total"` — before the payer starts, not after.
+- **Extra payments are refunded automatically.** A payment the link cannot absorb — a second payment on a
+  single-use link that was already paid, or a payment past a multi-use link's limit — is not counted as a
+  sale and, when it was made by **card or PayPal**, is refunded to the payer in full at once (the order
+  becomes `refunded`). You receive the usual [`payment.refunded`](webhooks.md#paymentrefunded) webhook when
+  the refund has succeeded (with `refund.source: "system"`) and an e-mail saying the payment was refunded
+  automatically. If the provider refuses the refund, the payment stays in `uses` with `overpayment: true`
+  and the e-mail asks you to refund it from the dashboard (Refunds).
 
 ### Public endpoints (used by the hosted page)
 
@@ -578,12 +609,14 @@ You normally do not call these; they are listed for completeness.
 
 - `GET /api/payment-links/public/:token` → `{ token, merchantName, amount, openAmount, currency,
   description, methods, customerFields, expiresAt, isTestMode, mode, available, unavailableReason,
-  lockedUntil }`. `unavailableReason`: `disabled`, `expired`, `used`, `max_uses`, `max_total`,
-  `locked` (a single-use link reserved for 3 minutes by a payer who is checking out), `no_methods`.
+  lockedUntil }`. `unavailableReason`: `disabled`, `expired`, `used`, `max_uses`, `max_total` (the total
+  is reached, or a fixed-amount link's next payment would go past it), `locked` (a single-use link reserved
+  for about 35 minutes by a payer who is checking out; `lockedUntil` says until when), `no_methods`.
 - `POST /api/payment-links/public/:token/checkout` with the enabled customer fields (and `amount` for
   an open-amount link) → `201 { "orderId": "LNK-…", "checkoutPath": "/checkout/<access token>",
   "allowedMethods": [ … ] }`; the page then opens `https://payment.gembapay.com{checkoutPath}`.
-  `409 link_unavailable:<reason>` when the link cannot be paid.
+  `409 link_unavailable:<reason>` when the link cannot be paid; `400 link_amount_over_limit` or the ceiling
+  text for an open amount that does not fit (see [Limits and extra payments](#limits-and-extra-payments)).
 
 ---
 
@@ -833,9 +866,20 @@ These need the dashboard login; an API key answers `401`.
   intervalCount, description, trialDays, merchantName, methods, isTestMode }` (`404` for an archived plan).
 - `POST /api/subscriptions/public/plan/:token/subscribe` `{ email, method? }` → `201 { url, sessionId, provider }`
   (PayPal: `{ url, subscriptionId, provider }`).
+- `GET /api/subscriptions/public/plan/:token/checkout-status?session_id=…` (Stripe Checkout session),
+  `?ref=…` (PayPal billed by GembaPay) or `?subscription_id=…` (PayPal subscription id) →
+  `{ "status": "complete" | "pending" | "not_completed" | "unknown", "provider": "stripe" | "paypal" }` —
+  what the hosted success page asks before it says the subscription has started (since 26.12.2026).
+  `unknown` (without `provider`) when the reference is missing, malformed, belongs to another plan or the
+  provider cannot be reached — never treat it as complete. Nothing else about the subscription is disclosed;
+  `404` for an unknown plan. Your server learns about new subscribers from the
+  [subscription webhooks](webhooks.md), not from this endpoint.
 - Customer self-service cancellation, page `https://payment.gembapay.com/manage/<merchant token>`:
   `POST /api/subscriptions/public/manage/:merchantToken/code` `{ email }` → `{ "sent": true }`
-  (one code per minute, valid 15 min) · `…/verify` `{ email, code }` → `{ merchantName,
+  (one code per minute, valid 15 min). Since 26.12.2026 a code is e-mailed only to an address with a **live**
+  subscription with this merchant that really started (active, trialing, past due or canceled); for test
+  subscriptions only to your own account or company e-mail (to try the page). The answer is the same either
+  way, so it does not reveal who subscribes · `…/verify` `{ email, code }` → `{ merchantName,
   subscriptions: [{ id, planName, amount, currency, interval, status, currentPeriodEnd,
   cancelAtPeriodEnd, provider }] }` · `…/cancel` `{ email, code, subscriptionId }` →
   `{ id, cancelAtPeriodEnd: true }`.
@@ -965,7 +1009,8 @@ Subscriptions (they end at the end of the paid period) or wait until they have e
 Refunds of earlier Stripe payments keep working after a disconnect.
 
 `/api/stripe/create-session`, `/api/paypal/create-order` and `/api/paypal/capture/:id` are internal
-to the hosted checkout (they take the access token) and are not for integrations.
+to the hosted checkout (they take the access token) and are not for integrations. `GET /api/paypal/order/:id`
+was removed on 26.12.2026 (answers `404`); use [order status](#order-status) instead.
 
 ---
 
@@ -1011,7 +1056,7 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 | Status | Typical cause |
 |--------|---------------|
 | `200` / `201` | OK / created (payment requests, refunds, links, plans, subscribe). |
-| `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `INVALID_METADATA`; `idempotency_key_required`; `plan_amount_too_large` (a subscription plan above the per-cycle ceiling). |
+| `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `INVALID_METADATA`; `AMOUNT_TOO_LARGE` (a payment request above 1,000,000 EUR or its equivalent); `idempotency_key_required`; `plan_amount_too_large` (a subscription plan above the per-cycle ceiling); `link_amount_over_limit` (a payment-link amount that does not fit in the link's remaining total). |
 | `401` | `No API key provided`, `Invalid API key format`, `Invalid or expired token` (unknown/revoked key, or an API key on a dashboard endpoint), `API key is disabled`, `API key has expired`, `Merchant account is not active`. |
 | `402` | A subscription upgrade whose difference was not paid (after the customer accepted it). |
 | `403` | `kyc_required` — `KYC verification required` (live key before KYC approval); `monthly_limit_reached` — `Monthly limit reached` / `daily_limit_reached` — `Daily limit reached` (Limited mode: a live payment would exceed €3,000 in the calendar month or €100 in the calendar day, or a limit is already reached); `link_unavailable:limit` (public checkout of a Limited merchant's live link); `merchant_suspended` — `Account suspended` (every key of a suspended account); `merchant_unavailable` / `payment_unavailable` (the hosted checkout of a live payment when the account is suspended, not active or no longer KYC-approved, or the payment would exceed a Limited-mode limit — re-checked when the customer starts paying; live payment links and plans answer `409 link_unavailable:merchant_unavailable` / `merchant_unavailable`); `Domain not allowed` (domain binding); `missing_scope`; `reauth_required` (a sensitive dashboard change without a fresh "Confirm it's you" confirmation). |
@@ -1020,7 +1065,7 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 | `410` | `PAYMENT_EXPIRED` — the payment request is past `expiresAt` (checkout endpoints). |
 | `422` | `idempotency_key_reused`. |
 | `429` | Rate limit. The per-IP limiter answers with **plain text** (`Too many requests from this IP, please try again later.`); the per-API-key limiters answer JSON with `code: "rate_limited"`. |
-| `500` | Server error (`Failed to create payment request` with `details`). Safe to retry a payment request with the same `orderId` only after checking it does not exist (`payment-status` → `404`). |
+| `500` | Server error. The answer is a fixed English text and never contains internal error details (no `details`, `message` or stack); since 26.12.2026 server errors of the payment-request, Stripe/PayPal connection and service-info endpoints also carry `"code": "internal_error"` — e.g. `{ "error": "Failed to create payment request", "code": "internal_error" }`. Branch on the status, not on the presence of the code. Safe to retry a payment request with the same `orderId` only after checking it does not exist (`payment-status` → `404`). |
 | `502` | `provider_auth_error`, `provider_not_configured`, `provider_unavailable`, `provider_error` — a payment provider problem (the provider's own status and text are never passed on; a provider refusal of the request itself is `400 provider_declined`, with `providerCode` when available); `consent_email_failed` — the e-mail asking the customer to accept a subscription price increase could not be sent (nothing changed). |
 | `503` | `auth_unavailable` — a dashboard sign-in could not be checked right now (retry). |
 

@@ -246,8 +246,9 @@ returns to GembaPay's result page; the money settles to you like a card payment.
 
 ### Step 4: Set Up Webhooks
 
-**Payment Settings → Webhook Settings**: enter your public `https://` endpoint and save the secret. Then
-**Webhooks**: switch on the events you handle. See [webhooks.md](webhooks.md#setup).
+Dashboard → **Webhooks** (one page for everything, since 27.12.2026): enter your public `https://` endpoint, press
+**Save address** and copy the secret GembaPay shows once; then switch on the events you handle and press **Save events**.
+See [webhooks.md](webhooks.md#setup).
 
 ---
 
@@ -444,6 +445,7 @@ curl -X POST https://api.gembapay.com/api/merchant/payment-request \
 {
   "success": true,
   "orderId": "ORDER-12345",
+  "shortRef": "GP-7K2M9QXA",
   "paymentUrl": "https://payment.gembapay.com/checkout/3f9c1e7a-2b4d-4c8e-9f10-a2b3c4d5e6f7",
   "amountUsd": "54.69",
   "amountOriginal": 49.99,
@@ -461,6 +463,15 @@ code and its commission — stored with the order, passed to Stripe and PayPal, 
 webhooks (`payment.metadata`) and used for the [partner statements](partner-statements.md); rules in the
 [API reference](api-reference.md#metadata). Without `currency` the request is in **EUR** (since 2026-12-07; before that the
 default was USD — if your integration relied on it, send `"currency": "USD"` explicitly).
+
+**Amount decimals.** Send at most the decimals the currency allows — 2 (EUR, USD …), none for whole-unit currencies
+(JPY, ISK …), none for HUF/TWD when PayPal may charge the amount. More is refused with `400` and
+`"code": "too_many_decimals"` (since 26.12.2026); round on your side. Details:
+[Amount decimals](api-reference.md#amount-decimals).
+
+**Payment reference.** `shortRef` (since 27.12.2026) is a short reference for people, e.g. `GP-7K2M9QXA`: the customer
+sees it on the receipt and can quote it to you; it is in your dashboard transactions (searchable) and in the payment
+webhooks as `payment.shortRef`. Keep using `orderId` as the id of the order.
 
 **Expiry.** The request can be paid for 24 hours. Send `expiresInMinutes` (whole number, 5 … 1440) to
 make it shorter, for example while you hold tickets or stock:
@@ -773,7 +784,7 @@ See [WordPress Plugin Documentation](wordpress-plugin.md) for installation and c
 1. Plugins → Add New → search "Ivanov Payment Gateway with GembaPay", or upload the ZIP from
    https://gembapay.com/ivanov-payment-gateway-with-gembapay-1.6.7.zip
 2. Activate, then WooCommerce → Settings → Payments → GembaPay: API key + webhook secret
-3. Copy the plugin's webhook URL into the GembaPay dashboard (Payment Settings → Webhook Settings)
+3. Copy the plugin's webhook URL into the GembaPay dashboard (Webhooks → Endpoint and secret)
 
 ---
 

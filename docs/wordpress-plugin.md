@@ -80,7 +80,7 @@ WooCommerce → Settings → Payments → **GembaPay**:
 | Test mode | On: new payments use the test key (Stripe test mode / PayPal sandbox). Off: the live key. |
 | Test API key | `gembapay_test_…` from GembaPay dashboard → API Keys (works before KYC) |
 | Live API key | `gembapay_live_…` (works after KYC approval — automatic, usually minutes; in Limited mode live payments are capped at €3,000 per calendar month and €100 per calendar day until a legal representative verifies their identity) |
-| Webhook secret | `whsec_…` from GembaPay dashboard → Payment Settings → Webhook Settings |
+| Webhook secret | `whsec_…` from GembaPay dashboard → Webhooks → Endpoint and secret (shown once when it is created or rotated) |
 | Webhook URL | Shown on this page — copy it into the GembaPay dashboard |
 | Debug Log | Logs to WooCommerce → Status → Logs (source `gembapay`) |
 
@@ -98,9 +98,9 @@ PayPal must be connected in the GembaPay dashboard — also for test mode.
 
 In the **GembaPay dashboard**:
 
-1. **Payment Settings → Webhook Settings:** paste the Webhook URL from the plugin page, save, copy the secret
-   into the plugin.
-2. **Webhooks:** switch on `payment.refunded`, `payment.refund_failed`, `payment.expired`, `dispute.created`,
+1. **Webhooks → Endpoint and secret:** paste the Webhook URL from the plugin page, press **Save address**, copy the
+   secret (shown once) into the plugin. If a secret already exists and you no longer have it, press **Rotate secret**.
+2. **Webhooks → Events:** switch on `payment.refunded`, `payment.refund_failed`, `payment.expired`, `dispute.created`,
    `dispute.closed` (`payment.completed` is always on; `payment.failed` is optional — it only adds a note).
 3. **API Keys → Permissions:** give the keys **`refunds:write`** if you want to refund from WooCommerce.
 

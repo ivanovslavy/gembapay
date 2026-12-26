@@ -65,7 +65,7 @@ The payment request stays payable for 24 hours, or for the payment time limit yo
 1. Go to WooCommerce > Settings > Payments and open "GembaPay"
 2. Enable the payment method and enter your GembaPay test API key (gembapay_test_...) and/or live API key (gembapay_live_...), and the webhook secret (whsec_...)
 3. Tick "Test mode" to take sandbox payments with the test key; untick it to go live
-4. Copy the Webhook URL shown on that page into your GembaPay dashboard (Payment Settings > Webhook Settings)
+4. Copy the Webhook URL shown on that page into your GembaPay dashboard: Webhooks > Endpoint and secret (one page for the address, the secret, the events, test sends and the delivery log). Press Save address and paste the secret shown once into the plugin settings
 5. In the GembaPay dashboard under Webhooks, switch on payment.refunded, payment.refund_failed, payment.expired, dispute.created and dispute.closed (payment.completed is always on)
 6. To refund from WooCommerce, give your API keys the "refunds:write" permission (GembaPay dashboard > API Keys > Permissions)
 
@@ -121,7 +121,7 @@ Yes. Define `GEMBAPAY_API_KEY`, `GEMBAPAY_TEST_API_KEY` and/or `GEMBAPAY_WEBHOOK
 
 = How do I rotate the webhook secret? =
 
-Rotate it in the GembaPay dashboard and paste the new secret into the plugin settings. For 24 hours GembaPay signs every webhook with both the new and the old secret, so nothing is lost while you switch.
+Press "Rotate secret" on the Webhooks page of the GembaPay dashboard and paste the new secret into the plugin settings. For 24 hours GembaPay signs every webhook with both the new and the old secret, so nothing is lost while you switch.
 
 == External services ==
 

@@ -11,6 +11,12 @@
 - `GembaPayErrorCode`: `currency_retired` — `BGN`/`HRK` (replaced by the euro) are refused for new payment requests,
   links and plans.
 - The old V1 crypto API (`/api/quotes`, `/api/payments/*`) was removed from the API on 26.12.2026; the SDK never called it.
+- `shortRef` — the short payment reference the customer sees, `GP-` + 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ`
+  (e.g. `GP-7K2M9QXA`; API since 27.12.2026), additive: `orderId` stays the id and `payment.reference` stays the provider
+  id. Typed on the `createPayment()` answer (`shortRef`), `getPayment()` (`order.shortRef`) and the `payment` object of
+  `payment.completed`, `payment.refunded`, `payment.refund_failed`, `payment.failed`, `payment.expired` and `dispute.*`
+  (`string | null` — `null` when the payment has no payment request, e.g. a subscription renewal).
+- README: all webhook settings are on one dashboard page, **Webhooks** (since 27.12.2026).
 
 ## 1.9.11 — 2026-12-26
 

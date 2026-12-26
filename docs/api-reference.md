@@ -177,6 +177,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 {
   "success": true,
   "orderId": "ORDER-12345",
+  "shortRef": "GP-7K2M9QXA",
   "paymentUrl": "https://payment.gembapay.com/checkout/832d8d6b-1f0e-4c39-9d43-5b0f1a7e2c11",
   "amountUsd": "13.68",
   "amountOriginal": 12.5,
@@ -191,6 +192,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 | Field | Description |
 |-------|-------------|
 | `metadata` | The metadata as stored (every value a string), or `null` when none was sent. |
+| `shortRef` | Since 27.12.2026: the short payment reference for people — `GP-` + 8 characters from `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (no 0/O, 1/I/L), unique. The customer sees it on the hosted checkout receipt and in the payment-link e-mails ("Payment reference"); it is in your dashboard transactions (searchable, last CSV column), in `GET /api/merchant/payment/:orderId` and in the payment webhooks (`payment.shortRef`). Additive: **`orderId` stays the id** of the order; it is not a secret and not an access token. |
 | `paymentUrl` | Send the customer here **as-is**. The last path segment is an unguessable access token (not your orderId). |
 | `amountUsd` | The amount in USD, decimal string. For reporting; the customer pays `amountOriginal` in `currencyOriginal`. |
 | `exchangeRate` | **Units of `currencyOriginal` per 1 USD** — `amountUsd = amountOriginal / exchangeRate` (EUR ≈ 0.91, JPY ≈ 150). `1` for USD. |
@@ -334,6 +336,7 @@ query string of `paymentUrl`.
   "success": true,
   "order": {
     "orderId": "ORDER-12345",
+    "shortRef": "GP-7K2M9QXA",
     "status": "completed",
     "amountUsd": "13.68",
     "amountOriginal": "12.5",
@@ -363,6 +366,8 @@ query string of `paymentUrl`.
 
 - `currency` is always `USD` (the accounting currency); what you asked for is `amountOriginal` +
   `currencyOriginal`.
+- `shortRef` (since 27.12.2026): the short payment reference the customer sees, e.g. `GP-7K2M9QXA` — see
+  [Create a payment request](#create-a-payment-request). `orderId` stays the id.
 - `payment` is `null` until the order is paid. `payment.txHash` is the provider's payment id
   (Stripe PaymentIntent `pi_…`, or the PayPal capture id); `blockNumber` is a legacy field and always reads `"0"`.
 - `payment.paymentMethod`: `card`, `apple_pay`, `google_pay`, `link`, `revolut_pay`, `bancontact`, `eps`, `blik`, `card_present` (Tap to Pay with a
@@ -1035,7 +1040,8 @@ The old V1 crypto endpoints — `POST /api/quotes` (server-side quote lock), `GE
 `/api/payments/*` (`eth`, `token`, `direct`, `status/:txHash`, `verify`, `order/:orderId`) — were **removed on
 26.12.2026**: `/api/payments/*` answers `404`; `/api/quotes/…` answers `410 Gone`, like every cryptocurrency endpoint
 while cryptocurrency payments are not offered (`404` once they are). They were not part of the documented merchant API;
-use [payment requests](#payment-requests) and [order status](#order-status).
+use [payment requests](#payment-requests) and [order status](#order-status). Only the read-only price preview
+`POST /api/quotes/preview` remains, behind the same cryptocurrency switch (`410` while cryptocurrency payments are not offered).
 
 ---
 
@@ -1048,7 +1054,7 @@ Set up in the merchant dashboard; they take the dashboard login, not an API key:
 | Webhook URL, secret, events, test send | `PUT /api/merchant/webhook`, `GET /api/merchant/webhook/settings`, `PUT /api/merchant/webhook/events`, `POST /api/merchant/webhook/rotate-secret`, `POST /api/merchant/webhook/test` — see [webhooks.md](webhooks.md#setup) |
 | Webhook delivery log | `GET /api/merchant/webhooks`, `GET /api/merchant/webhooks/:id` |
 | API keys | `POST /api/merchant/apikeys` (`{ name, environment: "test" \| "live", permissions: [] }`), `GET /api/merchant/apikeys`, `PATCH /api/merchant/apikeys/:keyId/permissions`, `DELETE /api/merchant/apikeys/:keyId` |
-| Transactions, invoices | `GET /api/merchant/transactions` (each row carries `amount` and `currency` — the charged amount in the charge currency — next to `amountEur`), `GET /api/merchant/invoices` |
+| Transactions, invoices | `GET /api/merchant/transactions` (each row carries `amount` and `currency` — the charged amount in the charge currency — next to `amountEur`, and since 27.12.2026 `shortRef`, the short payment reference or `null` for a subscription renewal; `search` also finds a row by its reference in any spelling, e.g. `gp 7k2m-9qxa`), `GET /api/merchant/invoices` |
 | Partner statements | `GET /api/merchant/dashboard/partner-statements?month=YYYY-MM&mode=live\|test`, `GET /api/merchant/dashboard/partner-statements/export?…&format=csv\|pdf&lang=en\|bg\|es` — see [partner-statements.md](partner-statements.md) |
 | Payment methods | `PUT /api/merchant/payment-methods` |
 | Stripe Connect / PayPal onboarding | `/api/stripe/connect/*`, `/api/stripe/disconnect`, `/api/paypal/onboard`, `/api/paypal/disconnect`, `/api/paypal/merchant-status` |
@@ -1074,8 +1080,9 @@ was removed on 26.12.2026 (answers `404`); use [order status](#order-status) ins
 
 ## Webhooks
 
-GembaPay sends signed `POST` requests for payment, refund, dispute and subscription events; you choose
-the events in the dashboard. **Full guide:** [webhooks.md](webhooks.md).
+GembaPay sends signed `POST` requests for payment, refund, dispute and subscription events; the endpoint,
+secret, events, test sends and delivery log are all on the dashboard page **Webhooks**. Payment and dispute events
+carry `payment.shortRef` (the short payment reference, or `null`; since 27.12.2026). **Full guide:** [webhooks.md](webhooks.md).
 
 ```
 X-GembaPay-Event: payment.completed

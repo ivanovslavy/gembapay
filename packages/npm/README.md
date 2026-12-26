@@ -72,8 +72,9 @@ const payment = await gembapay.createPayment({
   description: 'Premium Plan'
 });
 
-// payment → { success, orderId, paymentUrl, amountUsd: '49.99', amountOriginal: 49.99,
+// payment → { success, orderId, shortRef: 'GP-7K2M9QXA', paymentUrl, amountUsd: '49.99', amountOriginal: 49.99,
 //             currencyOriginal: 'USD', exchangeRate: 1, allowedMethods, expiresAt }
+// shortRef = the short payment reference the customer sees on the receipt (API since 2026-12-27); orderId stays the id.
 // exchangeRate = units of currencyOriginal per 1 USD (EUR ≈ 0.91); the request expires at expiresAt (24 h by default).
 
 // Send the customer to payment.paymentUrl as-is (unguessable token, not your orderId) —
@@ -85,6 +86,14 @@ res.redirect(payment.paymentUrl);
 
 Without `currency` the payment is in **EUR** (since 1.7.2 and on the API since 2026-12-07; before that USD).
 If your integration relied on the USD default, pass `currency: 'USD'` explicitly.
+
+An amount may have at most the decimals of its currency — 2 for most, none for whole-unit currencies (JPY, KRW …) and
+none for HUF/TWD when PayPal may charge it. More is refused with `400` and `code: 'too_many_decimals'` (API since
+2026-12-26); round on your side.
+
+`shortRef` (e.g. `GP-7K2M9QXA`) is a short reference for people: the customer sees it on the hosted checkout receipt and
+can quote it to you; it is in your dashboard transactions (searchable), in `getPayment()` (`order.shortRef`) and in the
+payment webhooks (`event.payment.shortRef`, `null` when the payment has no payment request). Keep `orderId` as your key.
 
 #### Payment with a shorter expiry
 
@@ -200,7 +209,8 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }), (req, 
 });
 ```
 
-Which events you receive is set in the dashboard (Webhooks) — 14 events: `payment.completed` (always),
+The endpoint, the secret, the events, test sends and the delivery log are all on the dashboard page **Webhooks**.
+Which events you receive is set there — 14 events: `payment.completed` (always),
 `payment.refunded`, `payment.refund_failed`, `payment.failed`, `payment.expired`, `dispute.created`, `dispute.closed`
 and seven `subscription.*` events (incl. `subscription.cancel_scheduled`). Every event has an `eventId` — process each
 one once. Payloads and handling advice for each event:
@@ -352,7 +362,8 @@ A payment provider's own status and text never reach you: a provider problem is 
 Common cases: `401` invalid, disabled or expired key · `403 kyc_required` (live key before KYC is approved) ·
 `403 monthly_limit_reached` / `403 daily_limit_reached` (Limited mode; `err.body.limits` holds the limits and
 what is used) · `403 merchant_suspended` (the account is suspended — every key, test and live, is refused) ·
-`400 NO_PAYMENT_METHOD` · `400 AMOUNT_TOO_LARGE` (more than 1,000,000 EUR or its equivalent) · `409 Order ID already exists` ·
+`400 NO_PAYMENT_METHOD` · `400 AMOUNT_TOO_LARGE` (more than 1,000,000 EUR or its equivalent) ·
+`400 too_many_decimals` (more decimals than the currency allows) · `400 currency_retired` (a currency the euro has replaced) · `409 Order ID already exists` ·
 `403 missing_scope` (v1 write without the permission) · `503 read_only_failover` (GembaPay is briefly on its standby
 server — retry after `Retry-After` seconds).
 Full list: [API reference → Errors](https://github.com/ivanovslavy/gembapay/blob/main/docs/api-reference.md#errors).

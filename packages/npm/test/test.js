@@ -354,6 +354,17 @@ const legacy = (secret, b = body) => crypto.createHmac('sha256', secret).update(
     assert.match(dts, /amountPaid\?: number;/);
   });
 
+  // ── 1.9.12 types (audit 26.12.2026 UX-42): the short payment reference GP-XXXXXXXX on the create/get answers and webhooks ──
+  await test('types: shortRef on PaymentResponse, Order and every payment webhook payload', () => {
+    const dts = require('fs').readFileSync(require('path').join(__dirname, '../src/index.d.ts'), 'utf8');
+    assert.match(dts, /interface PaymentResponse \{[^}]*shortRef\?: string;/);
+    assert.match(dts, /interface Order \{[^}]*shortRef\?: string \| null;/);
+    assert.match(dts, /interface PaymentSummary \{[^}]*shortRef\?: string \| null;/);
+    for (const ev of ['PaymentCompletedEvent', 'PaymentFailedEvent', 'PaymentExpiredEvent']) {
+      assert.match(dts, new RegExp(`interface ${ev} extends WebhookEnvelope \\{[\\s\\S]*?shortRef\\?: string \\| null;[\\s\\S]*?\\n  \\}`), ev);
+    }
+  });
+
   // ── Signature exactly as the GembaPay server builds it (body serialised once, t in seconds) ──
   await test('V2: payload with unicode signed like the server verifies', () => {
     const payload = { event: 'payment.completed', eventId: 'evt_x', payment: { orderId: 'Ü-1 €', note: 'кирилица "quotes" 🎉' } };

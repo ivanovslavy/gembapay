@@ -20,7 +20,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 const GP_SECRET   = 'whsec_e2e_secret_value';
 const GP_LIVE_KEY = 'gembapay_live_e2eLIVEkey000000000000';
 const GP_TEST_KEY = 'gembapay_test_e2eTESTkey000000000000';
-const GP_HOOK_URL = 'http://gpw2a-wp/?wc-api=gembapay_webhook';
+// The WordPress container's name (run-docker-e2e.sh passes it; PREFIX changes it) — a fixed name broke every webhook
+// check (status 0) whenever the suite ran with another PREFIX.
+define( 'GP_HOOK_URL', 'http://' . ( getenv( 'GP_WP_HOST' ) ? getenv( 'GP_WP_HOST' ) : 'gpw2a-wp' ) . '/?wc-api=gembapay_webhook' );
 
 $GLOBALS['gp_pass'] = 0;
 $GLOBALS['gp_fail'] = array();

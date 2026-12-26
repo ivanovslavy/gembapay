@@ -19,7 +19,7 @@ if ! docker inspect "$WPC" >/dev/null 2>&1; then
   for _ in $(seq 1 30); do docker exec "$WPC" test -f /var/www/html/wp-config.php 2>/dev/null && break; sleep 1; done
   FRESH=1
 fi
-wp() { docker run --rm --network "$NET" --volumes-from "$WPC" -v "$HERE:/tests:ro" --user 33:33 -e HOME=/tmp \
+wp() { docker run --rm --network "$NET" --volumes-from "$WPC" -v "$HERE:/tests:ro" --user 33:33 -e HOME=/tmp -e GP_WP_HOST="$WPC" \
   -e WORDPRESS_DB_HOST="$DB" -e WORDPRESS_DB_USER=wp -e WORDPRESS_DB_PASSWORD=wppw -e WORDPRESS_DB_NAME=wp \
   --entrypoint php wordpress:cli-php8.3 -d memory_limit=1G /usr/local/bin/wp "$@"; }
 if [ "${FRESH:-0}" = 1 ]; then

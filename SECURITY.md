@@ -8,7 +8,8 @@
 
 If you discover a security vulnerability in GembaPay, please report it responsibly.
 
-**Contact:** https://gembapay.com/contact
+**Contact:** security@gembapay.com (also published in https://gembapay.com/.well-known/security.txt) or the form at
+https://gembapay.com/contact. Reports in English or Bulgarian.
 
 **Guidelines:**
 - Do not disclose vulnerabilities publicly until they have been addressed
@@ -55,7 +56,7 @@ If you discover a security vulnerability in GembaPay, please report it responsib
 - Hard deadlines on every outgoing call (PayPal, merchant webhooks, Cloudflare Turnstile), so a slow or silent party cannot hold the platform
 - The monthly website check of approved merchants runs in a throwaway, locked-down browser container with no access to the internal network
 - All GembaPay services run on Node.js 22 LTS
-- The GembaPay Tap app (0.3.6) pins the API's certificate authorities, blocks screen capture, and "Disconnect this phone" revokes the phone's key on the server
+- The GembaPay Tap app (since 0.3.6; current 0.3.7) pins the API's certificate authorities, blocks screen capture, and "Disconnect this phone" revokes the phone's key on the server; since 0.3.7 a cancelled sale stays on the phone until GembaPay confirms the cancellation, and the app asks for no Bluetooth permissions
 
 **Webhook Security**
 - HMAC-SHA256 signature verification on every outgoing event
@@ -116,5 +117,7 @@ not match the order, is refunded to the customer in full automatically; GembaPay
 **Operational**
 - Webhook delivery is retried, but merchants should treat the payment status endpoint as the
   authoritative source of truth
-- Exchange rates for multi-currency pricing are taken at the moment of checkout and may move
-  between quote and settlement
+- Card payments are charged in the order currency, so the customer pays exactly the requested amount. The USD
+  reporting amount uses GembaPay's rate when the payment request is created, and a PayPal payment in a currency PayPal
+  does not take is charged in EUR at GembaPay's rate when the customer starts the PayPal payment; the provider's own
+  settlement rate can differ

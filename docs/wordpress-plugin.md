@@ -12,9 +12,8 @@
 [gembapay.com/ivanov-payment-gateway-with-gembapay-1.6.7.zip](https://gembapay.com/ivanov-payment-gateway-with-gembapay-1.6.7.zip)
 (every release has its version in the file name; the old address without a version redirects to the newest one)
 
-> **Version note.** This page describes version **1.6.7** — the ZIP above and the source in
-> [`packages/woocommerce/`](../packages/woocommerce/). The WordPress.org directory can lag behind:
-> check the version it shows. Versions before 1.3.0 verify only the legacy signature and cannot
+> **Version note.** This page describes version **1.6.7** — the ZIP above, the WordPress.org directory (1.6.7
+> since 26.12.2026) and the source in [`packages/woocommerce/`](../packages/woocommerce/). Versions before 1.3.0 verify only the legacy signature and cannot
 > refund from WooCommerce; versions before 1.4.0 have a single API key field (no test/live switch).
 
 The plugin adds GembaPay as a WooCommerce payment method. The customer pays on the hosted GembaPay
@@ -81,7 +80,7 @@ WooCommerce → Settings → Payments → **GembaPay**:
 | Test mode | On: new payments use the test key (Stripe test mode / PayPal sandbox). Off: the live key. |
 | Test API key | `gembapay_test_…` from GembaPay dashboard → API Keys (works before KYC) |
 | Live API key | `gembapay_live_…` (works after KYC approval — automatic, usually minutes; in Limited mode live payments are capped at €3,000 per calendar month and €100 per calendar day until a legal representative verifies their identity) |
-| Webhook secret | `whsec_…` from GembaPay dashboard → Settings → Webhook Settings |
+| Webhook secret | `whsec_…` from GembaPay dashboard → Payment Settings → Webhook Settings |
 | Webhook URL | Shown on this page — copy it into the GembaPay dashboard |
 | Debug Log | Logs to WooCommerce → Status → Logs (source `gembapay`) |
 
@@ -99,7 +98,7 @@ PayPal must be connected in the GembaPay dashboard — also for test mode.
 
 In the **GembaPay dashboard**:
 
-1. **Settings → Webhook Settings:** paste the Webhook URL from the plugin page, save, copy the secret
+1. **Payment Settings → Webhook Settings:** paste the Webhook URL from the plugin page, save, copy the secret
    into the plugin.
 2. **Webhooks:** switch on `payment.refunded`, `payment.refund_failed`, `payment.expired`, `dispute.created`,
    `dispute.closed` (`payment.completed` is always on; `payment.failed` is optional — it only adds a note).

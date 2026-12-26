@@ -44,6 +44,9 @@ account**. GEMBA LTD never holds, controls, or has access to merchant or custome
 - Funds settle straight into the merchant's own Stripe or PayPal account
 - No intermediate custody, no escrow, no holding period imposed by GembaPay
 - The platform fee (one-off payments 1% + €0.20; subscriptions 1% per billing cycle, no fixed part) is collected automatically at the time of the transaction
+- One order, one payment: the checkout keeps at most one open card session and one PayPal order per order and never
+  takes PayPal after the card has paid (or the other way round); a second payment that still gets through is refunded
+  to the customer in full automatically (GembaPay's fee is not returned)
 
 **Payment Methods**
 
@@ -213,8 +216,8 @@ Details: [integration guide](docs/integration.md).
 | Package                                      | Location                    |
 | -------------------------------------------- | --------------------------- |
 | Node.js SDK — npm package [`gembapay`](https://www.npmjs.com/package/gembapay) 1.9.10 | [`packages/npm/`](packages/npm/) |
-| PHP SDK — Composer package [`gembapay/gembapay-php`](https://packagist.org/packages/gembapay/gembapay-php) 1.4.7 | Packagist |
-| WooCommerce plugin 1.6.7                      | [`packages/woocommerce/`](packages/woocommerce/) |
+| PHP SDK — Composer package [`gembapay/gembapay-php`](https://packagist.org/packages/gembapay/gembapay-php) 1.4.7 | [`ivanovslavy/gembapay-php`](https://github.com/ivanovslavy/gembapay-php) |
+| WooCommerce plugin 1.6.7 — [WordPress.org](https://wordpress.org/plugins/ivanov-payment-gateway-with-gembapay/) | [`packages/woocommerce/`](packages/woocommerce/) |
 | GembaPay Tap 0.3.7 — Android app for Tap to Pay | [Releases](https://github.com/ivanovslavy/gembapay/releases) (tag `tap-android-v…`) · [guide](docs/tap-to-pay.md) |
 
 ---

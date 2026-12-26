@@ -70,8 +70,8 @@ Live: gembapay_live_<48 hex characters>
   representative has verified their identity yet, or a country without an online business register) can
   take live payments up to **€3,000 per calendar month** and **€100 per calendar day** (UTC; confirmed
   live payments, converted to euro). Both are enforced:
-  - a request that **creates** a live payment (`POST /api/merchant/payment-request`, `POST /api/euro/payment-request`,
-    `POST /api/v1/payment-links` with a fixed amount, subscribing to a live plan) is refused when the
+  - a request that **creates** a live payment (`POST /api/merchant/payment-request`, `POST /api/v1/payment-links` with a
+    fixed amount, subscribing to a live plan, a Tap to Pay sale) is refused when the
     month's or the day's volume **plus this amount** would exceed a limit (reaching it exactly is allowed);
   - once a limit is reached, every **live**-key request is refused;
   - since 26.12.2026 an **open live checkout holds its amount**: while a card session, a PayPal order, a Tap
@@ -122,7 +122,8 @@ needs none of these permissions.
 
 ### Dashboard JWT
 
-Issued by the dashboard login, valid for 30 days (a password reset signs out every earlier session). Integrations should not need it; it is listed here
+Issued by the dashboard login, valid for **7 days** (since 2026-12-15; before 30 days). Signing out revokes it at once;
+a password reset, a password change and **Sign out everywhere** end every earlier session. Integrations should not need it; it is listed here
 only so you can tell which endpoints are dashboard-only.
 
 **Accounts and sign-in (dashboard; since 7 Dec 2026).**
@@ -198,7 +199,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 
 **Errors:** `400` `orderId and amount are required` · `Invalid amount - must be a positive number` ·
 `AMOUNT_TOO_LARGE` — `amount exceeds the maximum allowed (1,000,000 EUR)`, or for another currency
-`amount exceeds the maximum allowed (1,000,000 EUR or its equivalent in USD)` (since 26.12.2026 the ceiling is
+`amount exceeds the maximum allowed (1,000,000 EUR or its equivalent in <currency>)`, e.g. `… in USD)` (since 26.12.2026 the ceiling is
 an EUR equivalent; before it was 1,000,000 units of any currency) · whole-unit currency message · `Currency conversion failed`
 (with `details`, e.g. unsupported currency) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA`; `409 Order ID already exists`;
 `401`/`403` see [Authentication](#authentication-and-modes); `500 { "error": "Failed to create payment request", "code": "internal_error" }`
@@ -297,9 +298,18 @@ either). Use a redirect or a new tab.
 **An order is paid only once.** Since 26.12.2026 the checkout keeps at most one open card (Stripe) session and one
 PayPal order per order; before a PayPal payment is taken, the order's card page is closed — and when the card page has
 already been paid, PayPal is not charged at all (the approval simply expires). No card page opens while a PayPal payment
-of the order is being completed or after the order is paid. Answers the hosted checkout handles itself: `400 already_paid`
-(the order is paid — the page shows it as paid), `409 paypal_in_progress` (card refused for a moment: a PayPal payment is
-being completed), `503 stripe_unavailable` / `checkout_busy` (try again in a moment).
+of the order is being completed or after the order is paid. Answers the hosted checkout handles itself (you never
+need to call these endpoints):
+
+| Answer | Meaning |
+|--------|---------|
+| `400 already_paid` (with `alreadyPaid: true`) | The order is paid — the page shows it as paid. |
+| `409 paypal_in_progress` | Card refused for a moment: a PayPal payment of the order is being completed. |
+| `409 card_in_progress` | PayPal not captured yet: the order's card page is still open and could not be closed — the approval is kept and can be completed a moment later. |
+| `503 stripe_unavailable`, `503 checkout_busy` | Another step of the same order is still running, or Stripe did not answer — try again in a moment. |
+| `400 order_mismatch` | The PayPal order is not the open PayPal order of this payment request. |
+
+`409` and `503` answers carry `retryable: true`.
 
 **A second payment that still gets through** (a provider-side edge case) is refunded to the customer in full
 automatically, by card or PayPal. Since 26.12.2026 **GembaPay's platform fee is not returned** on such an automatic
@@ -380,8 +390,9 @@ query string of `paymentUrl`.
 (not paid before `expiresAt`), `refunded` (fully refunded; a partial refund keeps `completed`). Treat any
 other value as "not paid".
 
-Both endpoints look the order up by `orderId` in your account regardless of the key's mode (a test
-key can read a live order and vice versa); check `isTestMode`.
+Both endpoints read only orders of the **key's own mode** (since 2026-12-15): a test key reads test orders, a live
+key live orders; an order of the other mode answers `404 Order not found`. (An `orderId` is still unique across
+both modes, so a test order and a live order can never share one.)
 
 ### Public status by access token
 
@@ -1050,7 +1061,7 @@ clock, compare in constant time, accept any `v1` (two for 24 h after a secret ro
 | Event | Default |
 |-------|---------|
 | `payment.completed` | always on |
-| `payment.refunded`, `payment.failed`, `payment.expired` | off |
+| `payment.refunded`, `payment.refund_failed`, `payment.failed`, `payment.expired` | off |
 | `dispute.created`, `dispute.closed` | off |
 | `subscription.activated`, `subscription.payment`, `subscription.payment_failed`, `subscription.canceled` | on |
 | `subscription.plan_changed`, `subscription.plan_change_scheduled`, `subscription.cancel_scheduled` | off |
@@ -1075,18 +1086,18 @@ sign-up, two-factor and KYC-lookup refusals carry codes too (`turnstile_failed`,
 | Status | Typical cause |
 |--------|---------------|
 | `200` / `201` | OK / created (payment requests, refunds, links, plans, subscribe). |
-| `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `INVALID_METADATA`; `AMOUNT_TOO_LARGE` (a payment request above 1,000,000 EUR or its equivalent); `idempotency_key_required`; `plan_amount_too_large` (a subscription plan above the per-cycle ceiling); `link_amount_over_limit` (a payment-link amount that does not fit in the link's remaining total). |
+| `400` | Invalid input; `already_paid` (hosted checkout: the order is paid); `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `INVALID_METADATA`; `AMOUNT_TOO_LARGE` (a payment request above 1,000,000 EUR or its equivalent); `idempotency_key_required`; `plan_amount_too_large` (a subscription plan above the per-cycle ceiling); `link_amount_over_limit` (a payment-link amount that does not fit in the link's remaining total). |
 | `401` | `No API key provided`, `Invalid API key format`, `Invalid or expired token` (unknown/revoked key, or an API key on a dashboard endpoint), `API key is disabled`, `API key has expired`, `Merchant account is not active`. |
 | `402` | A subscription upgrade whose difference was not paid (after the customer accepted it). |
 | `403` | `kyc_required` — `KYC verification required` (live key before KYC approval); `monthly_limit_reached` — `Monthly limit reached` / `daily_limit_reached` — `Daily limit reached` (Limited mode: a live payment would exceed €3,000 in the calendar month or €100 in the calendar day, or a limit is already reached); `link_unavailable:limit` (public checkout of a Limited merchant's live link); `merchant_suspended` — `Account suspended` (every key of a suspended account); `merchant_unavailable` / `payment_unavailable` (the hosted checkout of a live payment when the account is suspended, not active or no longer KYC-approved, or the payment would exceed a Limited-mode limit — re-checked when the customer starts paying; live payment links and plans answer `409 link_unavailable:merchant_unavailable` / `merchant_unavailable`); `Domain not allowed` (domain binding); `missing_scope`; `reauth_required` (a sensitive dashboard change without a fresh "Confirm it's you" confirmation). |
 | `404` | `Order not found` and other unknown or other-mode objects. |
-| `409` | `Order ID already exists`; `already_refunded`, `not_refundable`; `idempotency_in_progress`; `link_unavailable:<reason>`; `customer_unreachable` (a subscription price increase whose customer cannot be asked); `stripe_subscriptions_active` (Stripe disconnect while live card subscriptions bill); `offer_*` (price offers). |
+| `409` | `Order ID already exists`; `already_refunded`, `not_refundable`; `idempotency_in_progress`; `link_unavailable:<reason>` (incl. `link_unavailable:locked` — a limited link held by open checkouts); `paypal_in_progress`, `card_in_progress` (hosted checkout: another payment of the same order is being completed — retry); `customer_unreachable` (a subscription price increase whose customer cannot be asked); `stripe_subscriptions_active` (Stripe disconnect while live card subscriptions bill); `offer_*` (price offers). |
 | `410` | `PAYMENT_EXPIRED` — the payment request is past `expiresAt` (checkout endpoints). |
 | `422` | `idempotency_key_reused`. |
-| `429` | Rate limit. The per-IP limiter answers with **plain text** (`Too many requests from this IP, please try again later.`); the per-API-key limiters — and, since 26.12.2026, the dashboard sign-in, sign-up, code and KYC-lookup limiters — answer JSON with `code: "rate_limited"`. |
+| `429` | Rate limit. The per-IP limiter answers with **plain text** (`Too many requests from this IP, please try again later.`); the per-API-key and per-dashboard-session limiters — and, since 26.12.2026, the dashboard sign-in, sign-up, code and KYC-lookup limiters — answer JSON with `code: "rate_limited"`. |
 | `500` | Server error. The answer is a fixed English text and never contains internal error details (no `details`, `message` or stack); since 26.12.2026 server errors of the payment-request, Stripe/PayPal connection and service-info endpoints also carry `"code": "internal_error"` — e.g. `{ "error": "Failed to create payment request", "code": "internal_error" }`. Branch on the status, not on the presence of the code. Safe to retry a payment request with the same `orderId` only after checking it does not exist (`payment-status` → `404`). |
 | `502` | `provider_auth_error`, `provider_not_configured`, `provider_unavailable`, `provider_error` — a payment provider problem (the provider's own status and text are never passed on; a provider refusal of the request itself is `400 provider_declined`, with `providerCode` when available); `consent_email_failed` — the e-mail asking the customer to accept a subscription price increase could not be sent (nothing changed). |
-| `503` | `auth_unavailable` — a dashboard sign-in could not be checked right now (retry); `read_only_failover` — GembaPay is running on its standby server and changes (POST/PUT/PATCH/DELETE) are paused for a moment; retry after `Retry-After` seconds (reads keep working; `code: "read_only_failover"` since 26.12.2026). |
+| `503` | `stripe_unavailable`, `checkout_busy` (hosted checkout: retry in a moment); `auth_unavailable` — a dashboard sign-in could not be checked right now (retry); `read_only_failover` — GembaPay is running on its standby server and changes (POST/PUT/PATCH/DELETE) are paused for a moment; retry after `Retry-After` seconds (reads keep working; `code: "read_only_failover"` since 26.12.2026). |
 
 Refund currency codes: `400 currency_mismatch` / `currency_required` (with `chargeCurrency`), `400 invalid_currency`.
 Dashboard sessions (JWT, not API keys) answer `401` with a `session_*` code (`session_missing`, `session_invalid`,

@@ -23,7 +23,7 @@ Ivanov Payment Gateway with GembaPay lets your WooCommerce shop accept cards, Ap
 * **Direct settlement** - Funds settle straight into your own Stripe or PayPal account
 * **Low fees** - 1% + €0.20 per one-off payment for cards and PayPal; subscriptions 1% per billing cycle, no fixed part
 * **Refunds from WooCommerce** - Full and partial refunds with the standard Refund button
-* **Automatic order updates** - Paid, refunded, expired and disputed payments update the order through signed webhooks
+* **Automatic order updates** - Paid, refunded, expired and disputed payments (and failed refunds) update the order through signed webhooks
 * **Payment method on the order** - The order note, thank-you page and emails show how the customer paid (card, Apple Pay, Google Pay, Revolut Pay, Bancontact, EPS, BLIK, PayPal)
 * **Amount check** - A payment that does not match the order total or currency puts the order on hold instead of completing it
 
@@ -65,7 +65,7 @@ The payment request stays payable for 24 hours, or for the payment time limit yo
 1. Go to WooCommerce > Settings > Payments and open "GembaPay"
 2. Enable the payment method and enter your GembaPay test API key (gembapay_test_...) and/or live API key (gembapay_live_...), and the webhook secret (whsec_...)
 3. Tick "Test mode" to take sandbox payments with the test key; untick it to go live
-4. Copy the Webhook URL shown on that page into your GembaPay dashboard (Webhooks)
+4. Copy the Webhook URL shown on that page into your GembaPay dashboard (Payment Settings > Webhook Settings)
 5. In the GembaPay dashboard under Webhooks, switch on payment.refunded, payment.refund_failed, payment.expired, dispute.created and dispute.closed (payment.completed is always on)
 6. To refund from WooCommerce, give your API keys the "refunds:write" permission (GembaPay dashboard > API Keys > Permissions)
 
@@ -77,7 +77,7 @@ Yes. Register at gembapay.com. Test API keys work right away; live keys need app
 
 = What currencies are supported? =
 
-GembaPay supports 70 currencies for pricing. Customers are charged in the currency supported by the chosen payment provider.
+GembaPay supports 70 currencies for pricing. Cards are charged in the order currency. PayPal charges in the order currency when PayPal supports it, otherwise in EUR.
 
 = Where does the money go? =
 

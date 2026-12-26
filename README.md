@@ -74,7 +74,8 @@ account**. GEMBA LTD never holds, controls, or has access to merchant or custome
 - TLS everywhere, HSTS (one year, all subdomains), strict security headers; a per-response nonce Content Security Policy on gembapay.com
 - Origin servers accept traffic only from Cloudflare, authenticated with GembaPay's own client certificate (Authenticated Origin Pulls)
 - Dashboard sign-in: optional 2FA; a password found in known data breaches (Cloudflare leaked-credentials check) requires an e-mailed one-time code
-- Re-authentication (current password + 2FA code) for connecting Stripe/PayPal, webhook and API-key changes, 2FA changes and pairing a Tap to Pay phone; each change is confirmed by e-mail
+- Re-authentication (current password + 2FA code) for connecting Stripe/PayPal, webhook, API-key and payment-method changes, a new website address, KYC submission, subscription plan changes from the dashboard, 2FA changes and pairing a Tap to Pay phone; each change is confirmed by e-mail
+- Passwords of at least 10 characters, checked against common passwords and known breaches (Have I Been Pwned, k-anonymity — the password never leaves our servers)
 - Signed webhooks (HMAC-SHA256)
 - Scoped API keys, separate test and live credentials
 - Rate limiting and abuse protection
@@ -169,7 +170,9 @@ Card subscriptions are billed by **Stripe Billing**. PayPal subscriptions are bi
 engine**, which charges the customer's PayPal saved with the merchant at sign-up — retries after 1, 3
 and 5 days, cancellation at the end of the paid period, never two charges for one cycle. GembaPay charges
 1% per billing cycle, with no fixed part, taken at source by Stripe or PayPal. Customers can cancel at any time from the merchant's self-service Manage page using
-a 6-digit email code; cancellation is cancel-at-period-end.
+a 6-digit email code; cancellation is cancel-at-period-end. A price increase — a move to a dearer plan or a
+plan re-priced upwards — is never charged without the customer's consent: they get an e-mail with a consent
+link and keep their current price until they accept. Price decreases apply from the next renewal.
 
 ---
 
@@ -185,7 +188,8 @@ or through a one-time personal link if someone else registered the account. Comp
 register cannot be read automatically upload a register extract to Gemba Verify. Merchants upload no
 documents to GembaPay. An application with no decision yet is also approved (Full) when the merchant's
 connected **live Stripe account is fully verified by Stripe** (charges and payouts enabled, nothing
-outstanding) — not for high-risk merchants or applications under manual review; a later sanctions match
+outstanding) and Stripe's verified company is the company of the application — not for high-risk merchants
+or applications under manual review; a later sanctions match
 found by Gemba Verify still flags the account. Decisions are e-mailed to the merchant.
 
 | Mode    | Live payments |

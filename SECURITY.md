@@ -25,7 +25,9 @@ If you discover a security vulnerability in GembaPay, please report it responsib
 - Separate authentication for admin functions
 - Optional two-factor authentication (2FA) for merchant dashboard login — authenticator app (TOTP) or 6-digit email code, with one-time backup codes; TOTP secrets are encrypted at rest
 - Leaked-password check at sign-in: Cloudflare compares the credentials (hashed) with known data breaches; when the password has leaked, the sign-in also needs a one-time code e-mailed to the account (even without 2FA), the dashboard shows a notice until the password is changed, and a warning e-mail is sent (at most once per 24 h). The signal can only add a step, never remove one
-- Re-authentication for sensitive actions: connecting or disconnecting Stripe or PayPal, changing the webhook URL or secret, creating API keys or changing their permissions, turning 2FA on or off and pairing a Tap to Pay phone need the current password (and the 2FA code when 2FA is on); a confirmation is valid for 10 minutes and every such change is confirmed by e-mail
+- Re-authentication ("Confirm it's you") for sensitive actions: connecting or disconnecting Stripe or PayPal, changing the webhook URL, secret or events, creating or deleting API keys and changing their permissions, payment methods, a new website address, KYC submission, subscription plans and plan changes from a dashboard session (API keys unaffected), turning 2FA on or off and pairing a Tap to Pay phone need the current password (and the 2FA code when 2FA is on; an authenticator or e-mailed code is accepted once); a confirmation is valid for 10 minutes and every such change is confirmed by e-mail
+- Passwords: at least 10 characters, not a common password, not the e-mail address, and not found in known data breaches (Have I Been Pwned range API with k-anonymity — only the first 5 characters of the password's SHA-1 hash leave our servers); a password change inside the dashboard signs out every other session
+- Only failed sign-ins count toward the sign-in limits
 - Sign-in and code endpoints are rate-limited at Cloudflare and protected by Cloudflare Turnstile
 
 **Data Protection**
@@ -36,6 +38,8 @@ If you discover a security vulnerability in GembaPay, please report it responsib
 
 **Request Security**
 - Rate limiting on all endpoints
+- One spelling per route: paths in another letter case, with empty or dot segments or percent-encoded letters are refused, and the Cloudflare rules compare paths without letter case, so path-based protection cannot be bypassed by spelling
+- Payment providers' internal errors are never passed on in API answers or shown in the dashboard or checkout
 - CORS policy enforcement
 - Input validation and sanitization
 - SQL injection prevention (Prisma ORM)

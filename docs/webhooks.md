@@ -109,7 +109,11 @@ an email when they recover, and a final one if we give up. Every attempt is list
 
 **Order is not guaranteed.** Events are sent when they happen, and a retried event can arrive after a
 later one. Decide by the state you store, not by arrival order (examples in
-[Handling webhooks correctly](#handling-webhooks-correctly)).
+[Handling webhooks correctly](#handling-webhooks-correctly)). Stripe itself does not deliver its events in
+order; since 26.12.2026 GembaPay applies Stripe's subscription events in the order Stripe **created** them and
+ignores an older one that arrives late, so you no longer get a second `subscription.activated` for a
+subscription that has ended, nor `subscription.payment_failed` for a failure Stripe has already superseded.
+An ended (canceled) subscription stays ended. Paid cycles (`subscription.payment`) are always recorded.
 
 **At-least-once.** The same event can arrive more than once (a retry after a timeout on your side).
 Every event carries an **`eventId`** — process each `eventId` once.
@@ -608,7 +612,7 @@ their **own flat payload** — no `payment` wrapper and **no `orderId`**:
 | `subscription.payment_failed` | A cycle charge failed and will be retried (Stripe's retries; PayPal after 1, 3 and 5 days) | Warn the customer; keep access during the retry window. |
 | `subscription.canceled` | The subscription ended | Remove access at the end of the paid period. |
 | `subscription.cancel_scheduled` | The subscriber scheduled the cancellation (`cancelAtPeriodEnd: true`, `effectiveAt` = end of the paid period, `canceledBy`) | Keep access until `effectiveAt`; `subscription.canceled` follows then. Offer a way back if you like. |
-| `subscription.plan_changed` | The subscriber is on another plan from now (`fromPlanToken`, `toPlanToken`, `fromAmount`, `toAmount`, `currency`, `interval`, `intervalCount`, `prorated`, `proratedRef` — `null` when nothing was charged, `effectiveAt`) | Change what they may use **at this moment**. A dearer plan arrives here only after the prorated difference was actually paid. |
+| `subscription.plan_changed` | The subscriber is on another plan from now (`fromPlanToken`, `toPlanToken`, `fromAmount`, `toAmount`, `currency`, `interval`, `intervalCount`, `prorated`, `proratedRef` — `null` when nothing was charged, `effectiveAt`) | Change what they may use **at this moment**. A dearer plan arrives here only after the **customer accepted it** (since 26.12.2026 a price increase needs their consent) and the prorated difference was actually paid. |
 | `subscription.plan_change_scheduled` | A cheaper plan is parked for the renewal (`scheduled: true`, `effectiveAt`), or that was called off (`scheduled: false`, `effectiveAt: null`); both carry `fromPlanToken`, `toPlanToken`, `fromAmount`, `toAmount`, `currency`, `interval`, `intervalCount` | Do **not** change their rights yet — they paid for the period they are in. Wait for `subscription.plan_changed`. |
 
 🔴 **`reason` on `subscription.payment`** is `plan_change` for the prorated difference charged when a
@@ -616,14 +620,21 @@ subscriber moves to a dearer plan (both rails), and `cycle` for a renewal. A rec
 them apart extends the customer's paid-through date by a whole period and bills them a full cycle for a
 part-period difference — so if you grant access or issue documents on this event, branch on it.
 
-**Limited mode (unverified accounts):** when the account's monthly or daily limit stops a renewal, the
-renewal is not charged and **no** subscription event is sent for it — neither `subscription.payment`
+**Limited mode (unverified accounts) and paused accounts:** when the account's monthly or daily limit stops
+a renewal — or, since 26.12.2026, the account may not take live payments (suspended, not active, KYC not or no
+longer approved) — the renewal is not charged and **no** subscription event is sent for it — neither `subscription.payment`
 nor `subscription.payment_failed` (there is no "paused" event). Do not extend access without a
 `subscription.payment`. Renewals resume by themselves after the limit period resets or once the account
-is verified; see [Integration → Modes](integration.md#step-1-register-as-a-merchant).
+is verified (or approved again); see [Integration → Modes](integration.md#step-1-register-as-a-merchant).
 
 `paymentMethod` on `subscription.payment` is `card` / `apple_pay` / `google_pay` / `link`, or `null`
 for PayPal. For PayPal, `providerSubscriptionId` is the id of the saved PayPal.
+
+**Price increases send no event of their own.** A re-price upwards or a move to a dearer plan only e-mails
+the customer a consent link; nothing changes until they accept. An accepted plan change sends
+`subscription.plan_changed` (and `subscription.payment` with `reason: "plan_change"` for the difference); an
+accepted re-price takes effect at the next renewal, which arrives as a normal `subscription.payment` with
+the new `amount`.
 
 **`eventId` on subscription events** is unique per event (since 2026-12-15 — before, the events of one
 subscription could share the subscription id, so a receiver that de-duplicated on `eventId` could drop

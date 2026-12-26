@@ -29,6 +29,11 @@ Shown on the lines when present: `partnerFeePercent`, `eventId`, `ticketCount`, 
 - **Sales:** your completed payments whose payment request carries `metadata.partnerRef` (a payment that was
   refunded later is still a sale of its month).
 - **Commission = `partnerFeeAmount`** of each **card or PayPal** payment, in the order currency.
+- **Captured in another currency** (since 26.12.2026): a PayPal payment captured in a different currency than
+  the order (PayPal does not take every currency) is listed in the **captured** currency and amount, and its
+  commission is converted at that capture's own rate (captured ÷ ordered). Its refunds are made in the same
+  captured currency, so the sale, its commission and its refund now net out. Example: order 500 RON with
+  commission 50 RON, captured as €100.50 → sale €100.50, commission €10.05; a full refund reverses €10.05.
 - **Refunds** are negative lines in the month the refund succeeded: a **full** refund reverses the whole
   commission of that payment; a **partial** refund reverses the same share as the refunded amount
   (commission × refunded ÷ paid). Example: €50 order, commission €2.50, €10 refunded → refund line −€10.00,

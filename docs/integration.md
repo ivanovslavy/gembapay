@@ -38,9 +38,19 @@ This guide walks you through integrating GembaPay into your website or applicati
 5. **Leaked password.** If Cloudflare finds the password you sign in with in known data breaches, the sign-in
    also asks for a one-time code e-mailed to you (even without two-factor), the dashboard shows a notice until
    you change the password, and you get a warning e-mail.
-6. **Sensitive changes** — connecting or disconnecting Stripe or PayPal, the webhook URL or secret, API keys and
-   their permissions, two-factor on/off, pairing a Tap to Pay phone — ask for your current password again (and
-   your two-factor code when it is on); the confirmation lasts 10 minutes and every change is confirmed by e-mail.
+6. **Sensitive changes** — connecting or disconnecting Stripe or PayPal, the webhook URL, secret or events, creating
+   or deleting API keys and changing their permissions, payment methods, a new website address, submitting KYC,
+   creating or changing subscription plans and moving a subscriber to another plan (from the dashboard; API keys
+   are not affected), two-factor on/off, pairing a Tap to Pay phone — ask "Confirm it's you": your current
+   password again (and your two-factor code when it is on). The confirmation lasts 10 minutes and every change
+   is confirmed by e-mail.
+7. **Passwords.** A new password (sign-up, reset, or **Profile → change password** in the dashboard) needs at
+   least 10 characters, must not be a common password or your e-mail address, and must not appear in a known
+   data breach — checked with the Have I Been Pwned range API using k-anonymity: only the first 5 characters of
+   the password's hash leave our servers, never the password. Changing the password signs out every other
+   session and paired phone, and you get a "your password was changed" e-mail.
+8. **Sign-in limits.** Only **failed** sign-ins count toward the limit (5 per e-mail address and network
+   address, 20 per network address, in 15 minutes) — signing in successfully never locks you out.
 
 You can build and test right away with a **test** API key. **Live** keys only work once your KYC
 is approved — until then a live key answers `403` with `"code": "kyc_required"`.
@@ -88,10 +98,19 @@ joint representation. A decision usually takes minutes:
 - missing or failed data → no decision yet: the dashboard shows the reasons, fix them and resubmit.
 - **Stripe already verified you:** an application with no decision yet is also **approved, Full** when the
   Stripe account you connected is a **live** account fully verified by Stripe (charges and payouts enabled,
-  details submitted, nothing currently or past due). This does not apply to high-risk accounts or to an
+  details submitted, nothing currently or past due) **and Stripe's verified company is the company of your
+  application** (since 26.12.2026: the same legal name, country and — when Stripe has it — registration
+  number; a mismatch is not approved and goes to GembaPay for review). This does not apply to high-risk accounts or to an
   application under review by a person, and it never overwrites a decision; a later sanctions match or a
   deleted company found by Gemba Verify still flags the account, and if Stripe later restricts the account,
   live payments are paused.
+
+**The register or VIES cannot be reached.** If the official business register or the EU VAT service (VIES)
+is down when you submit, the KYC page says so and offers **"Try again"** or **"Enter the details by hand"**
+(the API answers with an error `register_unavailable` / `vies_unavailable` carrying `manualEntryAllowed: true`;
+the same submission with `manualEntry: true` is accepted). This works only while the source is really
+unreachable. Details typed by hand are **reviewed by a person** — such an application is never approved
+automatically, neither by Gemba Verify nor through Stripe.
 
 The decision is e-mailed to you (in the dashboard's language: English, Bulgarian or Spanish). A rejected
 application can be corrected and submitted again **up to three times**; after the third rejection a person
@@ -114,6 +133,17 @@ starts at 00:00 UTC, the month on the 1st (UTC). Amounts in other currencies are
 rate is not available the payment is refused rather than allowed. Test payments never count. Both limits
 are lifted as soon as a legal representative is verified.
 
+Since 26.12.2026:
+
+- **Open checkouts count.** While a live checkout is open (a card session, a PayPal order, a Tap to Pay sale
+  or a subscription checkout), its amount is **held** and counts toward the limits on every path, so several
+  open checkouts cannot together go over a limit. The hold ends when the payment is recorded, the payment
+  request is no longer pending, or the checkout closes. In Limited mode a card checkout session stays open for
+  about **60 minutes**. PayPal payments are checked again just before the money is captured.
+- **Gross volume.** Refunded payments still count toward the limits.
+- **Recorded, then reviewed.** A live payment completed by the provider that still lands over a limit is recorded
+  like any other payment and is reviewed by GembaPay — it is never dropped.
+
 **Subscriptions in Limited mode.** Every paid cycle (card or PayPal) counts toward the same limits, and
 renewals are checked too (since 2026-12-07; GembaPay looks every 5 minutes and after every paid cycle):
 
@@ -129,6 +159,12 @@ renewals are checked too (since 2026-12-07; GembaPay looks every 5 minutes and a
   `subscription.payment_failed` is **not** sent for it (that event means "failed, will be retried").
   The subscription keeps its status (`active`); in the dashboard's subscriber list it is marked
   `pausedByLimit: true` with `pausedByLimitUntil`.
+
+**Account not allowed to take live payments.** Since 26.12.2026 live subscription renewals are paused not
+only on suspension but whenever the account may not take live payments (not active, or KYC not or no longer
+approved — e.g. after a sanctions match): renewals are not charged, open live checkouts are closed, and the
+renewals resume when the account is approved again — the same rules as below (no events, status stays
+`active`, `pausedByLimit: true` with `pausedByLimitUntil: null`).
 
 **Suspended account.** When GembaPay suspends a merchant account, **all** payments stop — subscriptions
 included (since 2026-12-07, in every mode). Every API key of the account (test and live) answers
@@ -170,6 +206,10 @@ In your merchant dashboard:
 
 If you disconnect GembaPay from inside your Stripe Dashboard, GembaPay is notified, marks Stripe as **not
 connected** and stops offering it at checkout until you connect again.
+
+Disconnecting Stripe in the GembaPay dashboard is refused while **live card subscriptions** still bill your
+customers (`409 stripe_subscriptions_active`): cancel them in Subscriptions (they end at the end of the paid
+period) or wait until they have ended. Refunds of earlier Stripe payments keep working after a disconnect.
 
 At least one connected **and** enabled method is required — **also in test mode**. Without one,
 `POST /api/merchant/payment-request` answers `400` with `"code": "NO_PAYMENT_METHOD"`.
@@ -305,12 +345,15 @@ Active until end of paid period, then STOPS
 ### Changing Plans
 
 You can move one subscriber to another plan of the same currency and interval — from the dashboard
-or with an API key that has `subscriptions:change_plan`: a dearer plan applies at once after the
-prorated difference is paid, a cheaper one at the next renewal. See
+or with an API key that has `subscriptions:change_plan`. A cheaper plan applies at the next renewal. A
+dearer plan is **never charged without the customer's consent** (since 26.12.2026): the customer gets an
+e-mail with a consent link, the subscription keeps its price until they accept, and on acceptance the plan
+moves at once after the prorated difference is paid. See
 [Change a subscriber's plan](api-reference.md#change-a-subscribers-plan-updowngrade). The customer
-cannot switch plans themselves; they cancel and subscribe again. To change the price of a plan for
-everyone on it, use [Re-price a plan](api-reference.md#re-price-a-plan) — the new price applies from
-each subscriber's next renewal.
+cannot switch plans themselves; they cancel and subscribe again. To change the price of a plan, use
+[Re-price a plan](api-reference.md#re-price-a-plan): new subscribers pay the new price; for existing ones a
+lower price applies from their next renewal, a higher one only after each customer accepts it (by the same
+consent e-mail) — see [Price increases need the customer's consent](api-reference.md#price-increases-need-the-customers-consent).
 
 ### How Customers Cancel
 

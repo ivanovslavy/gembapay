@@ -70,7 +70,16 @@ Live: gembapay_live_<48 hex characters>
   - a request that **creates** a live payment (`POST /api/merchant/payment-request`, `POST /api/euro/payment-request`,
     `POST /api/v1/payment-links` with a fixed amount, subscribing to a live plan) is refused when the
     month's or the day's volume **plus this amount** would exceed a limit (reaching it exactly is allowed);
-  - once a limit is reached, every **live**-key request is refused.
+  - once a limit is reached, every **live**-key request is refused;
+  - since 26.12.2026 an **open live checkout holds its amount**: while a card session, a PayPal order, a Tap
+    to Pay sale or a subscription checkout of a Limited merchant is open, its amount counts as used on every
+    path (new requests, links, renewals, Tap). The hold ends when the payment is recorded, the request is no
+    longer pending, or the checkout closes; a Limited merchant's card session stays open for about **60
+    minutes** (not the usual 23.5 hours), so an abandoned checkout does not hold the limit for a day. PayPal
+    captures are checked again just before the money is taken;
+  - the volume is **gross**: refunded payments still count toward the limits;
+  - a live payment that the provider completes on its own and that still lands over a limit (or after the
+    account was stopped) is **recorded as usual and reviewed by GembaPay** — it is never dropped.
 
   The answer is
   `403 { "error": "Daily limit reached", "code": "daily_limit_reached", "message": "…", "kycTier": "limited", "limits": { "monthlyCapEur": 3000, "dailyCapEur": 100, "monthUsedEur": 40, "dayUsedEur": 60 }, "kycUrl": "https://merchant-dashboard.gembapay.com/dashboard/kyc" }`
@@ -605,6 +614,10 @@ cancels only test plans/subscriptions; one of the other mode answers `404`. The 
 endpoints have no `Idempotency-Key` requirement except `change-plan`. A key without the required
 permission answers `403 { "code": "missing_scope" }` (API Keys → Permissions in the dashboard).
 
+**Dashboard session only:** since 26.12.2026 creating a plan, `PATCH /api/subscriptions/:id`, re-pricing
+and `change-plan` from a dashboard login need a fresh "Confirm it's you" grant (otherwise
+`403 { "code": "reauth_required" }`; the dashboard asks for it). Calls with an API key are not affected.
+
 ### Create a plan
 
 `POST /api/subscriptions` — API key with `subscriptions:write` (or the dashboard).
@@ -626,7 +639,7 @@ permission answers `403 { "code": "missing_scope" }` (API Keys → Permissions i
 | Field | Required | Description |
 |-------|----------|-------------|
 | `name` | yes | Shown to customers. |
-| `amount` | yes | Price per cycle, > 0 (whole amounts for whole-unit currencies). |
+| `amount` | yes | Price per cycle, > 0 (whole amounts for whole-unit currencies). There is a ceiling per billing cycle (platform default 25,000 EUR or its equivalent): above it → `400 plan_amount_too_large`. |
 | `currency` | no | Default your account's default currency, else EUR. |
 | `interval` | no | `day`, `week`, `month` (default) or `year`. |
 | `intervalCount` | no | Intervals per cycle, default 1. |
@@ -688,15 +701,33 @@ customer to `url`; the subscription becomes active after they authorise it
 
 ### Re-price a plan
 
-`POST /api/subscriptions/plan/:token/reprice` `{ "amount": 34.99 }` — API key with `subscriptions:write` (or the dashboard) → creates a new Stripe price and
-moves every active Stripe subscription to it **without proration** (from each subscriber's next
-renewal). PayPal subscriptions billed by GembaPay pay the plan's current price at their next cycle.
+`POST /api/subscriptions/plan/:token/reprice` `{ "amount": 34.99 }` — API key with `subscriptions:write` (or the dashboard) → creates a new Stripe price;
+every **new** subscriber pays the new price. Existing subscribers (Stripe, and PayPal billed by GembaPay):
+
+- **Lower than what they pay → applied** from their next renewal, **without proration** (`migrated`).
+- **Higher than what they pay → never charged without the customer's consent** (since 26.12.2026). Each
+  of them keeps paying their current price and is e-mailed an offer with a consent link (the hosted page
+  `https://payment.gembapay.com/sub-offer/<token>`, valid 30 days by default — see
+  [Price increases need the customer's consent](#price-increases-need-the-customers-consent)). Accepted →
+  the new price applies from their next renewal, without proration. Ignored or declined → nothing changes.
+  A subscriber whose subscription already ends at the period end keeps their price and is not asked.
 
 ```json
-{ "token": "a7f3…", "amount": 34.99, "stripePriceId": "price_…", "migrated": 12, "failed": 0, "total": 12 }
+{ "token": "a7f3…", "amount": 34.99, "stripePriceId": "price_…", "migrated": 0, "failed": 0, "total": 12,
+  "priceIncrease": true, "consentRequested": 11, "consentUnreachable": 1, "unchanged": 0 }
 ```
 
-A plan that has no Stripe price yet (nobody subscribed by card) answers `400`.
+| Field | Meaning |
+|-------|---------|
+| `migrated` | Subscribers moved to the lower price. |
+| `priceIncrease` | `true` when the new price is higher than the plan's old one. |
+| `consentRequested` | Subscribers e-mailed a consent link. |
+| `consentUnreachable` | Subscribers who could not be asked (no known e-mail, or the e-mail could not be sent) — they keep their price. |
+| `unchanged` | Subscribers whose price stays (already at that price, or ending at the period end). |
+| `failed` | Subscribers that could not be updated. |
+
+A plan that has no Stripe price yet (nobody subscribed by card) answers `400`; above the per-cycle ceiling
+→ `400 plan_amount_too_large`.
 
 ### Cancel a subscriber
 
@@ -720,9 +751,14 @@ curl -X POST https://api.gembapay.com/api/subscriptions/subscribers/$SUB_ID/chan
 
 The new plan must be yours, active, in the same mode, currency and interval, and at a different price.
 
-- **Dearer plan → now**, and only if the prorated difference for the rest of the period is paid
-  (Stripe: a prorated invoice; PayPal: one charge on the saved PayPal). Refused → `402`, nothing changes.
-- **Cheaper plan → at the next renewal**, as a scheduled change that can be called off.
+- **Dearer plan → only with the customer's consent** (since 26.12.2026). Nothing changes and nothing is
+  charged now: the customer is e-mailed a consent link (`https://payment.gembapay.com/sub-offer/<token>`,
+  valid 30 days by default) and the subscription keeps its plan and price. When they accept, the plan
+  moves at once and only if the prorated difference for the rest of the period is paid (Stripe: a
+  prorated invoice; PayPal: one charge on the saved PayPal) — then `subscription.plan_changed` is sent.
+  Ignored or declined → the subscription continues unchanged. A new offer replaces an open one.
+- **Cheaper plan → at the next renewal**, as a scheduled change that can be called off (an open price
+  offer for the subscription becomes void).
 - During a trial nothing is charged.
 
 **Response (applied now):**
@@ -740,14 +776,32 @@ The new plan must be yours, active, in the same mode, currency and interval, and
 **Response (scheduled):** the same fields with `"applied": false, "scheduled": true`, `effectiveAt` =
 the renewal date, `plan` = the current plan, `pendingPlan` = the new one, `prorated: null`.
 
+**Response (dearer plan — waiting for the customer):**
+
+```json
+{
+  "id": "sub-uuid", "applied": false, "scheduled": false, "consentRequired": true,
+  "offerExpiresAt": "2027-01-25T10:00:00.000Z", "effectiveAt": null,
+  "plan": { "…": "the plan they are on now" }, "pendingPlan": { "…": "the offered plan" }, "prorated": null,
+  "fromPlanToken": "9c81…", "toPlanToken": "a7f3…", "fromAmount": 10, "toAmount": 25,
+  "currency": "EUR", "interval": "month", "intervalCount": 1
+}
+```
+
+The response with `"applied": true` above is what the customer's acceptance produces; your system learns
+about it from the `subscription.plan_changed` webhook.
+
 | Status | When |
 |--------|------|
 | `400` | Other currency or interval, archived plan, the same plan, the same price, missing `Idempotency-Key`. |
-| `402` | The prorated difference was not paid. **The plan was not changed.** |
 | `403 missing_scope` | The key lacks `subscriptions:change_plan`. |
+| `403 reauth_required` | Dashboard session without a fresh "Confirm it's you" grant (API keys are not affected). |
 | `404` | Unknown subscription, or a plan not yours / of the other mode. |
 | `409` | Past due, ending at period end, not active, or an older PayPal subscription billed by PayPal itself. |
+| `409 customer_unreachable` | A dearer plan, but the customer's e-mail address is not known, so they cannot be asked — nothing changed (the customer can subscribe to the new plan themselves). |
+| `409 merchant_unavailable` | A dearer plan for a live subscription while the account cannot take live payments. |
 | `422` | Same `Idempotency-Key` with a different body. |
+| `502 consent_email_failed` | The consent e-mail could not be sent — nothing changed; try again later. |
 
 `POST /api/subscriptions/subscribers/:id/change-plan/cancel` calls off a scheduled change
 (same auth, permission and `Idempotency-Key`) → `{ "id", "scheduled": false, "plan", "pendingPlan": null }`;
@@ -763,9 +817,12 @@ These need the dashboard login; an API key answers `401`.
 - `GET /api/subscriptions/subscribers?planId=…` → array of `{ id, planId, planName, planToken, amount,
   currency, interval, intervalCount, customerEmail, provider, status, currentPeriodEnd,
   cancelAtPeriodEnd, createdAt, canceledAt, isTestMode, billingMode, pendingPlanId, pendingPlanName,
-  pendingPlanAmount, pendingPlanToken, pendingPlanAt, planChangedAt, pausedByLimit, pausedByLimitUntil }`.
-  `pausedByLimit` is `true` while renewals are stopped by the Limited mode's monthly/daily limit
-  (`pausedByLimitUntil` = the reset at which GembaPay resumes them).
+  pendingPlanAmount, pendingPlanToken, pendingPlanAt, planChangedAt, pausedByLimit, pausedByLimitUntil, priceOffer }`.
+  `amount` is what this subscriber pays (it can differ from the plan's price while a price increase waits
+  for their consent). `priceOffer` is the open offer (`{ kind, fromAmount, toAmount, currency, toPlanName,
+  createdAt, expiresAt }`) or `null`. `pausedByLimit` is `true` while renewals are stopped — by the Limited
+  mode's monthly/daily limit (`pausedByLimitUntil` = the reset at which GembaPay resumes them) or because the
+  account may not take live payments (`pausedByLimitUntil: null`; they resume on approval).
 - `GET /api/subscriptions/metrics` → `{ activeCount, totalCount, canceledCount, mrr, mrrByCurrency,
   churnRate, test: { activeCount, totalCount } }` — live subscriptions only; `churnRate` is a
   percentage (`3.1` = 3.1 %).
@@ -782,6 +839,42 @@ These need the dashboard login; an API key answers `401`.
   subscriptions: [{ id, planName, amount, currency, interval, status, currentPeriodEnd,
   cancelAtPeriodEnd, provider }] }` · `…/cancel` `{ email, code, subscriptionId }` →
   `{ id, cancelAtPeriodEnd: true }`.
+- Price increase offers (the page `https://payment.gembapay.com/sub-offer/<token>` from the customer's
+  e-mail) — see below.
+
+### Price increases need the customer's consent
+
+Since 26.12.2026 a subscription's price is never raised without the customer's consent — neither by
+[`change-plan`](#change-a-subscribers-plan-updowngrade) to a dearer plan nor by a
+[re-price](#re-price-a-plan) upwards. GembaPay e-mails the customer (in your dashboard's language) a link to
+the hosted page `https://payment.gembapay.com/sub-offer/<token>`; the offer is valid 30 days by default.
+Until they accept, the subscription keeps its plan and price and nothing is charged. Price decreases need no
+consent.
+
+Public endpoints used by that page (no authentication — the unguessable token in the link identifies the
+offer; at most 30 requests per 15 minutes, then `429 rate_limited`):
+
+- `GET /api/subscriptions/public/price-offer/:token` → `{ status, kind, merchantName, planName,
+  newPlanName, fromAmount, toAmount, currency, interval, intervalCount, currentPeriodEnd, proratedEstimate,
+  expiresAt, isTestMode, manageUrl }`. `kind` is `reprice` (the plan's new price, from the next renewal) or
+  `plan_change` (a dearer plan now; `proratedEstimate` = the estimated difference for the rest of the
+  period). `status`: `pending`, `accepted`, `declined`, `expired`, `superseded`, … A `GET` never changes
+  anything (mail scanners open links). Unknown token → `404`.
+- `POST /api/subscriptions/public/price-offer/:token/accept` → the same view with `status: "accepted"`,
+  `applied: true` and `effective: "next_renewal"` (re-price) or `effective: "now"` (plan change, with
+  `prorated`). Accepting twice returns the accepted offer again.
+- `POST /api/subscriptions/public/price-offer/:token/decline` → the view with `status: "declined"`; the
+  subscription continues unchanged.
+
+| Status | When |
+|--------|------|
+| `402` | Plan change: the prorated difference was not paid — nothing changed; the offer stays open and can be accepted again. |
+| `403 payment_unavailable` | Plan change: the charge would exceed the account's Limited-mode limit — nothing charged. |
+| `409 merchant_unavailable` | Plan change: the account cannot take live payments at the moment — nothing charged. |
+| `409 offer_declined` / `offer_superseded` / `offer_failed` | The offer was already declined, replaced by a newer offer or change, or failed. |
+| `409 offer_void` | The subscription or the offered plan changed since the offer was made, or the subscription is no longer active / is ending. |
+| `409 offer_busy` | The offer is being processed (a parallel accept). |
+| `410 offer_expired` | The offer has expired. |
 
 ---
 
@@ -856,8 +949,20 @@ Set up in the merchant dashboard; they take the dashboard login, not an API key:
 | Transactions, invoices | `GET /api/merchant/transactions` (each row carries `amount` and `currency` — the charged amount in the charge currency — next to `amountEur`), `GET /api/merchant/invoices` |
 | Partner statements | `GET /api/merchant/dashboard/partner-statements?month=YYYY-MM&mode=live\|test`, `GET /api/merchant/dashboard/partner-statements/export?…&format=csv\|pdf&lang=en\|bg\|es` — see [partner-statements.md](partner-statements.md) |
 | Payment methods | `PUT /api/merchant/payment-methods` |
-| Stripe Connect / PayPal onboarding | `/api/stripe/connect/*`, `/api/paypal/onboard`, `/api/paypal/merchant-status` |
+| Stripe Connect / PayPal onboarding | `/api/stripe/connect/*`, `/api/stripe/disconnect`, `/api/paypal/onboard`, `/api/paypal/disconnect`, `/api/paypal/merchant-status` |
 | Payment links (dashboard) | `/api/payment-links` (the API-key version is [`/api/v1/payment-links`](#payment-links)) |
+
+**"Confirm it's you".** Sensitive dashboard changes answer `403 { "code": "reauth_required" }` without a
+fresh confirmation (password, plus the two-factor code when 2FA is on; valid 10 minutes): Stripe and PayPal
+connect/disconnect, webhook URL/secret/events, creating and deleting API keys and changing their permissions,
+payment methods, a new website address in the profile, submitting KYC, and — from a dashboard session — plans
+and plan changes (see [Subscriptions](#subscriptions)). Each change is confirmed by e-mail.
+
+**Disconnecting Stripe with live subscriptions.** `POST /api/stripe/disconnect` answers
+`409 { "code": "stripe_subscriptions_active", "activeSubscriptions": <n> }` while live card subscriptions
+still bill your customers (active or trialing and not ending at the period end, or past due). Cancel them in
+Subscriptions (they end at the end of the paid period) or wait until they have ended, then disconnect.
+Refunds of earlier Stripe payments keep working after a disconnect.
 
 `/api/stripe/create-session`, `/api/paypal/create-order` and `/api/paypal/capture/:id` are internal
 to the hosted checkout (they take the access token) and are not for integrations.
@@ -906,17 +1011,17 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 | Status | Typical cause |
 |--------|---------------|
 | `200` / `201` | OK / created (payment requests, refunds, links, plans, subscribe). |
-| `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `INVALID_METADATA`; `idempotency_key_required`. |
+| `400` | Invalid input; `NO_PAYMENT_METHOD` (no connected + enabled Stripe/PayPal); `INVALID_EXPIRY`; `INVALID_METADATA`; `idempotency_key_required`; `plan_amount_too_large` (a subscription plan above the per-cycle ceiling). |
 | `401` | `No API key provided`, `Invalid API key format`, `Invalid or expired token` (unknown/revoked key, or an API key on a dashboard endpoint), `API key is disabled`, `API key has expired`, `Merchant account is not active`. |
-| `402` | A subscription upgrade whose difference was not paid. |
-| `403` | `kyc_required` — `KYC verification required` (live key before KYC approval); `monthly_limit_reached` — `Monthly limit reached` / `daily_limit_reached` — `Daily limit reached` (Limited mode: a live payment would exceed €3,000 in the calendar month or €100 in the calendar day, or a limit is already reached); `link_unavailable:limit` (public checkout of a Limited merchant's live link); `merchant_suspended` — `Account suspended` (every key of a suspended account); `merchant_unavailable` / `payment_unavailable` (the hosted checkout of a live payment when the account is suspended, not active or no longer KYC-approved, or the payment would exceed a Limited-mode limit — re-checked when the customer starts paying; live payment links and plans answer `409 link_unavailable:merchant_unavailable` / `merchant_unavailable`); `Domain not allowed` (domain binding); `missing_scope`. |
+| `402` | A subscription upgrade whose difference was not paid (after the customer accepted it). |
+| `403` | `kyc_required` — `KYC verification required` (live key before KYC approval); `monthly_limit_reached` — `Monthly limit reached` / `daily_limit_reached` — `Daily limit reached` (Limited mode: a live payment would exceed €3,000 in the calendar month or €100 in the calendar day, or a limit is already reached); `link_unavailable:limit` (public checkout of a Limited merchant's live link); `merchant_suspended` — `Account suspended` (every key of a suspended account); `merchant_unavailable` / `payment_unavailable` (the hosted checkout of a live payment when the account is suspended, not active or no longer KYC-approved, or the payment would exceed a Limited-mode limit — re-checked when the customer starts paying; live payment links and plans answer `409 link_unavailable:merchant_unavailable` / `merchant_unavailable`); `Domain not allowed` (domain binding); `missing_scope`; `reauth_required` (a sensitive dashboard change without a fresh "Confirm it's you" confirmation). |
 | `404` | `Order not found` and other unknown or other-mode objects. |
-| `409` | `Order ID already exists`; `already_refunded`, `not_refundable`; `idempotency_in_progress`; `link_unavailable:<reason>`. |
+| `409` | `Order ID already exists`; `already_refunded`, `not_refundable`; `idempotency_in_progress`; `link_unavailable:<reason>`; `customer_unreachable` (a subscription price increase whose customer cannot be asked); `stripe_subscriptions_active` (Stripe disconnect while live card subscriptions bill); `offer_*` (price offers). |
 | `410` | `PAYMENT_EXPIRED` — the payment request is past `expiresAt` (checkout endpoints). |
 | `422` | `idempotency_key_reused`. |
 | `429` | Rate limit. The per-IP limiter answers with **plain text** (`Too many requests from this IP, please try again later.`); the per-API-key limiters answer JSON with `code: "rate_limited"`. |
 | `500` | Server error (`Failed to create payment request` with `details`). Safe to retry a payment request with the same `orderId` only after checking it does not exist (`payment-status` → `404`). |
-| `502` | `provider_auth_error`, `provider_not_configured`, `provider_unavailable`, `provider_error` — a payment provider problem (the provider's own status and text are never passed on; a provider refusal of the request itself is `400 provider_declined`, with `providerCode` when available). |
+| `502` | `provider_auth_error`, `provider_not_configured`, `provider_unavailable`, `provider_error` — a payment provider problem (the provider's own status and text are never passed on; a provider refusal of the request itself is `400 provider_declined`, with `providerCode` when available); `consent_email_failed` — the e-mail asking the customer to accept a subscription price increase could not be sent (nothing changed). |
 | `503` | `auth_unavailable` — a dashboard sign-in could not be checked right now (retry). |
 
 Refund currency codes: `400 currency_mismatch` / `currency_required` (with `chargeCurrency`), `400 invalid_currency`.
@@ -930,7 +1035,8 @@ Dashboard sessions (JWT, not API keys) answer `401` with a `session_*` code (`se
 | Scope | Limit |
 |-------|-------|
 | `/api/*` request with a **valid API key** (`Authorization: Bearer gembapay_…`) | 3000 per minute **per API key** — not per IP, so a platform that calls from one server for many merchants is not throttled by its address |
-| Every other `/api/*` request (no key, an invalid key, dashboard sessions) | 100 per minute **per client IP** |
+| A signed-in **dashboard session** on the dashboard's own routes | 600 per minute **per account** (since 26.12.2026) |
+| Every other `/api/*` request (no key, an invalid key, sign-in / sign-up / password / checkout routes) | 100 per minute **per client IP** |
 | `/api/v1/*` (refunds, payment links) | additionally 60 per minute **per API key** |
 
 The bucket only decides how a request is counted; the key is still fully checked by the endpoint

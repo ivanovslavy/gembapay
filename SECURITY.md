@@ -65,8 +65,8 @@ If you discover a security vulnerability in GembaPay, please report it responsib
 
 **Payment Link Integrity**
 - Single-use links are atomically reserved for one payer while a checkout is in progress (about 35 minutes, longer only while that payer's card session is still open), so they cannot be paid twice — a concurrent checkout is rejected until the reservation expires (it expires automatically if the payer does not complete)
-- Multi-use links enforce their usage-count and total-amount limits; the total-amount limit counts the payment being made
-- Extra payments: the first completed payment claims a single-use link; a payment a link can no longer take (a second payment on a paid single-use link, or one past a multi-use limit) is excluded from the link's usage total and, for card and PayPal, refunded to the payer in full automatically (`refund.source: "system"`), and the merchant is notified; if the provider refuses the refund, it stays flagged for the merchant to refund
+- Multi-use links enforce their usage-count and total-amount limits; the limits count the payment being made and every checkout of the link that is still open (each holds its share until it is paid or ends, under a lock on the link — since 26.12.2026)
+- Extra payments: the first completed payment claims a single-use link; a payment a link can no longer take (a second payment on a paid single-use link, or one past a multi-use limit) is excluded from the link's usage total and, for card and PayPal, refunded to the payer in full automatically (`refund.source: "system"`; GembaPay's fee is not returned), and the merchant is notified; if the provider refuses the refund, it stays flagged for the merchant to refund
 - A single payment is at most 1,000,000 EUR or its equivalent
 
 ---
@@ -80,6 +80,13 @@ and a compromise of GembaPay cannot move merchant funds.
 
 Refunds, reversals, and chargebacks are handled under the rules of the merchant's payment
 provider.
+
+**One order, one payment (since 26.12.2026).** Every step that starts or takes money for an order (opening a card page,
+creating a PayPal order, capturing a PayPal payment) runs under one lock per order, shared by both servers. The checkout
+keeps at most one open card session and one PayPal order per order; a PayPal payment is captured only after the order's
+card page has been closed, and never when that card page has already been paid or the order is paid in any other way; no
+card page opens while a PayPal payment is being completed. A second payment that still gets through, or money that does
+not match the order, is refunded to the customer in full automatically; GembaPay's platform fee is not returned (Terms 6.5).
 
 ---
 

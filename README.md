@@ -161,8 +161,9 @@ Create a shareable payment link with a QR code from the dashboard — no website
 - **Multi-use** links — many payers on the same link, ideal for donations
 - **Open amount** — let the payer choose how much to pay
 - Optional expiry, customer confirmation email, and full status tracking in the dashboard
-- Up to 1,000,000 EUR (or its equivalent) per payment; a total-amount limit is never exceeded — a payment the link
-  cannot take (e.g. a second payment on a single-use link) is refunded to the payer automatically when made by card or PayPal
+- Up to 1,000,000 EUR (or its equivalent) per payment; a limit is never exceeded — on a limited multi-use link every open
+  checkout holds its share until it is paid or ends, and a payment the link still cannot take (e.g. a second payment on a
+  single-use link) is refunded to the payer in full automatically when made by card or PayPal (GembaPay's fee is not returned)
 
 ---
 

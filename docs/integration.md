@@ -497,7 +497,11 @@ window.open(paymentRequest.paymentUrl, '_blank');
 ```
 
 The checkout opens in the customer's browser language (English, Bulgarian or Spanish) and device theme. To fix
-them, append `lang=en|bg|es` and/or `theme=light|dark` to the `paymentUrl` query.
+them, append `lang=en|bg|es` and/or `theme=light|dark` to the `paymentUrl` query. Error messages are shown in the
+same language, and amounts are written the local way (`€12.50` in English, `12,50 €` in Bulgarian and Spanish).
+The checkout is built to WCAG 2.1 AA: it works by keyboard, fields and errors are announced to screen readers,
+focus is visible, contrast holds in both themes, and reduced motion is respected (the card and PayPal steps themselves
+are Stripe's and PayPal's pages).
 
 **After paying, the customer stays on GembaPay.** They land on `payment.gembapay.com/success/…`,
 which shows the customer the result; there is no return URL and no automatic redirect back to your site.

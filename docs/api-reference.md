@@ -135,7 +135,7 @@ only so you can tell which endpoints are dashboard-only.
 | Confirm the e-mail (older accounts) | `POST /api/auth/email/confirm/send`, `POST /api/auth/email/confirm/verify` `{ code }` | JWT. Code valid 10 minutes, a new one at most once a minute; 5 wrong entries void the code, 10 lock the step for 24 h. `GET /api/auth/me` returns `emailConfirmed` and `emailConfirmedAt`. |
 | Sign-in | `POST /api/auth/login` | With two-factor on: a challenge, then `POST /api/auth/login/2fa` (at most 5 wrong codes per challenge). A correct code e-mailed to the account's current address also confirms that address. |
 | Forgot password, step 1 | `POST /api/auth/password/forgot` `{ email, turnstileToken }` | Always the same answer, whether or not the address has an account; only an existing account gets the 6-digit code (valid 10 minutes, a new one at most once a minute). |
-| Forgot password, step 2 | `POST /api/auth/password/reset` `{ email, code, newPassword, twoFactorCode? }` | New password: at least 8 characters. A wrong, expired or unknown code answers the same `400 {"code":"invalid_code"}`; 5 wrong entries void the code, 10 lock the reset for 24 h. With an **authenticator app** as two-factor, a correct e-mail code first answers `409 {"code":"second_factor_required"}` — send it again with `twoFactorCode` (app or backup code). On success every existing dashboard session is signed out, the account e-mail counts as **confirmed**, and a "your password was changed" e-mail is sent. Sign in again afterwards. |
+| Forgot password, step 2 | `POST /api/auth/password/reset` `{ email, code, newPassword, twoFactorCode? }` | New password: at least 10 characters, not a common password, not the e-mail address and not found in known data breaches (`400 weak_password` / `password_pwned`, with `minLength`). A wrong, expired or unknown code answers the same `400 {"code":"invalid_code"}`; 5 wrong entries void the code, 10 lock the reset for 24 h. With an **authenticator app** as two-factor, a correct e-mail code first answers `409 {"code":"second_factor_required"}` — send it again with `twoFactorCode` (app or backup code). On success every existing dashboard session is signed out, the account e-mail counts as **confirmed**, and a "your password was changed" e-mail is sent. Sign in again afterwards. |
 
 ---
 
@@ -1044,14 +1044,18 @@ clock, compare in constant time, accept any `v1` (two for 24 h after a secret ro
 
 ## Errors
 
-Errors are JSON with an `error` message; many also have a machine `code`, some a `message` or
-`details`:
+Errors are JSON with an `error` message (English, unchanged across versions); many also have a machine `code`, some a
+`message` and extra fields (e.g. `minLength`, `retryAfterSeconds`). No error carries internal details:
 
 ```json
 { "error": "No payment method is enabled for this merchant. Connect Stripe or PayPal in the merchant dashboard first.", "code": "NO_PAYMENT_METHOD" }
 ```
 
-There is no `success: false` field. Branch on the HTTP status and `code`, not on the text.
+There is no `success: false` field. Branch on the HTTP status and `code`, not on the text. GembaPay's own dashboards and
+the hosted checkout translate refusals by `code` (English, Bulgarian, Spanish); since 26.12.2026 the dashboard sign-in,
+sign-up, two-factor and KYC-lookup refusals carry codes too (`turnstile_failed`, `challenge_expired`, `invalid_code`,
+`too_many_codes`, `missing_fields`, `setup_not_started`, `email_invalid`, `signup_not_pending`, `code_expired`, `locked`,
+`email_unusable`, `rate_limited`, `register_unavailable`, `lookup_refused`).
 
 | Status | Typical cause |
 |--------|---------------|
@@ -1064,10 +1068,10 @@ There is no `success: false` field. Branch on the HTTP status and `code`, not on
 | `409` | `Order ID already exists`; `already_refunded`, `not_refundable`; `idempotency_in_progress`; `link_unavailable:<reason>`; `customer_unreachable` (a subscription price increase whose customer cannot be asked); `stripe_subscriptions_active` (Stripe disconnect while live card subscriptions bill); `offer_*` (price offers). |
 | `410` | `PAYMENT_EXPIRED` — the payment request is past `expiresAt` (checkout endpoints). |
 | `422` | `idempotency_key_reused`. |
-| `429` | Rate limit. The per-IP limiter answers with **plain text** (`Too many requests from this IP, please try again later.`); the per-API-key limiters answer JSON with `code: "rate_limited"`. |
+| `429` | Rate limit. The per-IP limiter answers with **plain text** (`Too many requests from this IP, please try again later.`); the per-API-key limiters — and, since 26.12.2026, the dashboard sign-in, sign-up, code and KYC-lookup limiters — answer JSON with `code: "rate_limited"`. |
 | `500` | Server error. The answer is a fixed English text and never contains internal error details (no `details`, `message` or stack); since 26.12.2026 server errors of the payment-request, Stripe/PayPal connection and service-info endpoints also carry `"code": "internal_error"` — e.g. `{ "error": "Failed to create payment request", "code": "internal_error" }`. Branch on the status, not on the presence of the code. Safe to retry a payment request with the same `orderId` only after checking it does not exist (`payment-status` → `404`). |
 | `502` | `provider_auth_error`, `provider_not_configured`, `provider_unavailable`, `provider_error` — a payment provider problem (the provider's own status and text are never passed on; a provider refusal of the request itself is `400 provider_declined`, with `providerCode` when available); `consent_email_failed` — the e-mail asking the customer to accept a subscription price increase could not be sent (nothing changed). |
-| `503` | `auth_unavailable` — a dashboard sign-in could not be checked right now (retry). |
+| `503` | `auth_unavailable` — a dashboard sign-in could not be checked right now (retry); `read_only_failover` — GembaPay is running on its standby server and changes (POST/PUT/PATCH/DELETE) are paused for a moment; retry after `Retry-After` seconds (reads keep working; `code: "read_only_failover"` since 26.12.2026). |
 
 Refund currency codes: `400 currency_mismatch` / `currency_required` (with `chargeCurrency`), `400 invalid_currency`.
 Dashboard sessions (JWT, not API keys) answer `401` with a `session_*` code (`session_missing`, `session_invalid`,

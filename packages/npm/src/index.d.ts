@@ -514,6 +514,7 @@ declare module 'gembapay' {
     | 'provider_auth_error' | 'provider_not_configured' | 'provider_unavailable' | 'provider_declined' | 'provider_error'
     | 'auth_unavailable' | 'session_missing' | 'session_invalid' | 'session_2fa_pending' | 'session_account_inactive' | 'session_ended'
     | 'AMOUNT_TOO_LARGE' | 'currency_conversion_failed' | 'read_only_failover' | 'customer_unreachable' | 'consent_email_failed'
+    | 'currency_retired' | 'too_many_decimals'
     | 'missing_param' | 'invalid_param' | 'invalid_base_url' | 'invalid_signature' | 'network_error' | 'timeout' | 'http_error' | 'parse_error'
     | (string & {});
 

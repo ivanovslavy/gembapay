@@ -1,5 +1,28 @@
 # Changelog — `gembapay` (npm)
 
+## 1.9.9 — 2026-12-26
+
+**Added** (from the 26.12.2026 audit)
+- `createRefund({ …, currency })`: the currency the amount is in. Refunds are made in the currency the customer was
+  **charged** in (PayPal charges a currency it does not take, e.g. RON, in EUR); the API refuses another currency with
+  `400 currency_mismatch` (`err.body.chargeCurrency`). Without `currency` the behaviour is unchanged (the charge
+  currency). A malformed code is refused before any request (`invalid_param`).
+- Types: the 14 webhook events — `subscription.cancel_scheduled` (`cancelAtPeriodEnd`, `effectiveAt`, `canceledBy`) and
+  the new `payment.refund_failed` (`PaymentRefundFailedEvent`: `previousStatus`, `refund`, `payment`) were missing;
+  `Refund.failureCode` / `providerFailureCode`; `payment.completed` → `amountPaid` / `currencyPaid`; `GembaPayErrorCode`
+  with the provider (`provider_*`), refund-currency and sign-in (`auth_unavailable`, `session_*`) codes.
+
+**Fixed**
+- `baseUrl: 'http://localhost:…'` was accepted but every request still went out over https; it now uses http.
+- `timeout` was a socket inactivity timeout, so a slowly dripping answer could take much longer; it now limits the
+  whole request.
+
+**Changed**
+- `engines.node` is `>=18` (the client uses `crypto.randomUUID`, Node 14.17+, and Node 14 and 16 are end-of-life). npm
+  only warns on older versions unless `engine-strict` is set.
+- README: the `seen` example is atomic (`INSERT … ON CONFLICT DO NOTHING`), so two deliveries at the same moment are not
+  both processed.
+
 ## 1.9.8 — 2026-12-25
 
 **Security** (from the 25.12.2026 audit; the public API is unchanged)

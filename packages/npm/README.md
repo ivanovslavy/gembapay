@@ -26,6 +26,8 @@ Accept credit cards (via Stripe) and PayPal through a single API. Funds settle d
 npm install gembapay
 ```
 
+Node.js 18 or newer.
+
 ## Quick Start
 
 ```javascript
@@ -196,17 +198,28 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }), (req, 
 });
 ```
 
-Which events you receive is set in the dashboard (Webhooks): `payment.completed` (always),
-`payment.refunded`, `payment.failed`, `payment.expired`, `dispute.created`, `dispute.closed` and
-`subscription.*`. Every event has an `eventId` — process each one once. Payloads and handling advice for
-each event: [docs/webhooks.md](https://github.com/ivanovslavy/gembapay/blob/main/docs/webhooks.md).
+Which events you receive is set in the dashboard (Webhooks) — 14 events: `payment.completed` (always),
+`payment.refunded`, `payment.refund_failed`, `payment.failed`, `payment.expired`, `dispute.created`, `dispute.closed`
+and seven `subscription.*` events (incl. `subscription.cancel_scheduled`). Every event has an `eventId` — process each
+one once. Payloads and handling advice for each event:
+[docs/webhooks.md](https://github.com/ivanovslavy/gembapay/blob/main/docs/webhooks.md).
 
 Since 1.9.8 `webhookHandler` takes an optional `seen(eventId, event)` callback: return `true` for an event you have
-already processed and the handler is skipped (GembaPay still gets `200`). Store the `eventId` in your handler once the
-event is processed:
+already processed and the handler is skipped (GembaPay still gets `200`). Make the check **atomic** — a plain "does it
+exist?" lets two deliveries that arrive at the same moment both through. Claim the `eventId` with one insert, and give
+it back if your handler fails, so GembaPay's retry is processed:
 
 ```javascript
-gembapay.webhookHandler(handleEvent, { seen: async (eventId) => db.webhookEvents.exists(eventId) });
+// CREATE TABLE gembapay_events (event_id text PRIMARY KEY, received_at timestamptz DEFAULT now());
+const seen = async (eventId) => {
+  const r = await db.query('INSERT INTO gembapay_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING', [eventId]);
+  return r.rowCount === 0;                       // 0 rows inserted = another delivery already has it
+};
+const handle = async (event) => {
+  try { await handleEvent(event); }
+  catch (err) { await db.query('DELETE FROM gembapay_events WHERE event_id = $1', [event.eventId]); throw err; }
+};
+app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }), gembapay.webhookHandler(handle, { seen }));
 ```
 
 ```javascript
@@ -218,6 +231,7 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
       case 'subscription.payment':
         return event.reason === 'plan_change' ? recordUpgradeCharge(event) : extendSubscription(event.subscriptionId);
       case 'payment.refunded':  return recordRefund(event.refund, event.payment.fullyRefunded);
+      case 'payment.refund_failed': return reopenRefund(event.refund);  // the money did NOT reach the customer
       case 'payment.expired':   return cancelIfUnpaid(event.payment.orderId);
       case 'dispute.created':   return holdOrder(event.dispute.orderId);
     }
@@ -230,13 +244,20 @@ app.post('/webhooks/gembapay', express.raw({ type: 'application/json' }),
 Full or partial refunds of card (incl. Apple Pay / Google Pay) and PayPal payments. The API key needs
 the **`refunds:write`** permission (Dashboard → API Keys → Permissions).
 
+The amount is in the currency the customer was **charged** in, which can differ from your order currency: PayPal
+charges a currency it does not take (e.g. RON) in EUR. Pass that `currency` (since 1.9.9) and the API refuses a refund
+in any other currency (`400 currency_mismatch`, `err.body.chargeCurrency`) instead of reading your number in the wrong
+currency. The charge currency is `payment.completed` → `payment.currency` (and `currencyPaid` when it equals the order
+currency); every refund object carries its `currency`.
+
 ```javascript
 // partial refund — pass your own idempotency key and reuse it if you retry after a timeout
 const refund = await gembapay.createRefund(
-  { orderId: 'ORDER-123', amount: '5.00', reason: 'One item returned' },
+  { orderId: 'ORDER-123', amount: '5.00', currency: 'EUR', reason: 'One item returned' },
   { idempotencyKey: `refund-ORDER-123-item-7` }
 );
-console.log(refund.id, refund.status);          // 'succeeded' | 'pending'
+console.log(refund.id, refund.status, refund.currency);  // 'succeeded' | 'pending' (failed → an error)
+// pending = sent, the provider has not confirmed yet. If it fails later, payment.refund_failed arrives.
 
 await gembapay.createRefund({ orderId: 'ORDER-123' });   // everything still refundable
 const refunds = await gembapay.listRefunds({ orderId: 'ORDER-123' });
@@ -314,6 +335,11 @@ rejects with code `not_available_with_api_key`.
 Every failed call rejects with a `GembaPayError`: `statusCode`, `code` (e.g. `NO_PAYMENT_METHOD`,
 `missing_scope`, `rate_limited`, `idempotency_key_reused`), `message` (the API's `error` text) and
 `body` (the full error body).
+
+A payment provider's own status and text never reach you: a provider problem is `502 provider_auth_error`,
+`provider_not_configured`, `provider_unavailable` or `provider_error`, or `400 provider_declined` (with
+`err.body.providerCode` when Stripe/PayPal gave a plain reason code, e.g. `charge_already_refunded`). Refund currency:
+`400 currency_mismatch`, `currency_required`, `invalid_currency`. The timeout (default 30 s) covers the whole request.
 
 Common cases: `401` invalid, disabled or expired key · `403 kyc_required` (live key before KYC is approved) ·
 `403 monthly_limit_reached` / `403 daily_limit_reached` (Limited mode; `err.body.limits` holds the limits and

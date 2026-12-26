@@ -1,6 +1,7 @@
 'use strict';
 
 const https = require('https');
+const http = require('http');
 const crypto = require('crypto');
 
 const BASE_URL = 'https://api.gembapay.com';
@@ -400,17 +401,24 @@ class GembaPay {
    * "refunds:write" permission (Dashboard → API Keys).
    * @param {Object} params
    * @param {string} params.orderId - Your order id
-   * @param {number|string} [params.amount] - In the payment currency; omit to refund everything left
+   * @param {number|string} [params.amount] - In the currency the payment was CHARGED in; omit to refund everything left
+   * @param {string} [params.currency] - (since 1.9.9) ISO code of the charge currency the amount is in. The API refuses a
+   *   refund whose currency is not the charge currency (code `currency_mismatch`) — e.g. PayPal charges a RON order in EUR.
+   *   Omitted = the charge currency (as before). The refund object always carries the currency it was made in.
    * @param {string} [params.reason]
    * @param {Object} [options]
    * @param {string} [options.idempotencyKey] - Pass the SAME key when you retry after a timeout, so the
    *   refund cannot happen twice. Default: a new random key (no retry protection).
    * @returns {Promise<Object>} The refund
    */
-  async createRefund({ orderId, amount, reason } = {}, { idempotencyKey } = {}) {
+  async createRefund({ orderId, amount, currency, reason } = {}, { idempotencyKey } = {}) {
     if (!orderId) throw new GembaPayError('orderId is required', null, 'missing_param');
+    if (currency !== undefined && currency !== null && !(typeof currency === 'string' && /^[A-Za-z]{3}$/.test(currency))) {
+      throw new GembaPayError('currency must be a 3-letter ISO 4217 code', null, 'invalid_param');
+    }
     const body = { orderId };
     if (amount !== undefined && amount !== null) body.amount = amount;
+    if (currency) body.currency = currency.toUpperCase();
     if (reason) body.reason = reason;
     const res = await this._request('POST', '/api/v1/refunds', body, { 'Idempotency-Key': idempotencyKey || crypto.randomUUID() });
     return res.refund;
@@ -576,10 +584,12 @@ class GembaPay {
   _request(method, path, body, extraHeaders = {}, { raw = false } = {}) {
     return new Promise((resolve, reject) => {
       const url = new URL(this.baseUrl + path);
+      // http:// only for localhost (checkBaseUrl) — it used to go through https.request and never worked (since 1.9.9)
+      const transport = url.protocol === 'http:' ? http : https;
 
       const options = {
-        hostname: url.hostname,
-        port: url.port || 443,
+        hostname: url.hostname.replace(/^\[|\]$/g, ''),
+        port: url.port || (url.protocol === 'http:' ? 80 : 443),
         path: url.pathname + url.search,
         method,
         headers: {
@@ -590,7 +600,13 @@ class GembaPay {
         },
       };
 
-      const req = https.request(options, (res) => {
+      // One timer for the WHOLE request (since 1.9.9; it was a socket inactivity timeout, so a slowly dripping answer
+      // could take far longer than `timeout`).
+      let timer = null;
+      const done = (fn) => (v) => { if (timer) { clearTimeout(timer); timer = null; } fn(v); };
+      resolve = done(resolve); reject = done(reject);
+
+      const req = transport.request(options, (res) => {
         const chunks = [];
         res.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
         res.on('end', () => {
@@ -623,11 +639,13 @@ class GembaPay {
         });
       });
 
-      req.on('error', (err) => reject(new GembaPayError(err.message, null, 'network_error')));
-      req.setTimeout(this.timeout, () => {
-        req.destroy();
+      let timedOut = false;
+      req.on('error', (err) => { if (!timedOut) reject(new GembaPayError(err.message, null, 'network_error')); });
+      timer = setTimeout(() => {
+        timedOut = true;
         reject(new GembaPayError('Request timeout', null, 'timeout'));
-      });
+        req.destroy();
+      }, this.timeout);
 
       if (body) req.write(JSON.stringify(body));
       req.end();

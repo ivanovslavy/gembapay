@@ -45,7 +45,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ivanovslavy/gembapay"
+    "url": "git+https://github.com/ivanovslavy/gembapay.git"
   },
   "homepage": "https://gembapay.com/developers",
   "bugs": {

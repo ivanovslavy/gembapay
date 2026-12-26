@@ -201,7 +201,7 @@ JPY, MXN, MYR, NOK, NZD, PHP, PLN, SEK, SGD, THB, TWD, USD), otherwise in EUR.
 `AMOUNT_TOO_LARGE` — `amount exceeds the maximum allowed (1,000,000 EUR)`, or for another currency
 `amount exceeds the maximum allowed (1,000,000 EUR or its equivalent in <currency>)`, e.g. `… in USD)` (since 26.12.2026 the ceiling is
 an EUR equivalent; before it was 1,000,000 units of any currency) · whole-unit currency message · `currency_conversion_failed`
-(no exchange rate for the currency right now — a fixed text, no internal details; since 26.12.2026) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA`; `409 Order ID already exists`;
+(no exchange rate for the currency right now, or a currency that is not one of the 70, e.g. `HRK` — a fixed text, no internal details; since 26.12.2026) · `NO_PAYMENT_METHOD` · `INVALID_EXPIRY` · `INVALID_METADATA`; `409 Order ID already exists`;
 `401`/`403` see [Authentication](#authentication-and-modes); `500 { "error": "Failed to create payment request", "code": "internal_error" }`
 (no details — see [Errors](#errors)).
 
@@ -557,7 +557,7 @@ API key through `/api/v1/payment-links` (same rules as [Refunds](#refunds-api-v1
 | Field | Meaning |
 |-------|---------|
 | `amount` | Fixed amount; omit / `null` / `""` to let the payer choose ("pay what you want"). At most 1,000,000 EUR or its equivalent in `currency` — above it the link is refused with `400` (`amount exceeds the maximum allowed (…)`). |
-| `currency` | ISO code; default your account's default currency, else EUR. |
+| `currency` | ISO code, one of the 70 ([list](#currencies-and-conversion)); default your account's default currency, else EUR. Another code (e.g. `HRK`) → `400 Unsupported currency: HRK` (since 26.12.2026; before, the link was created and refused at payment). |
 | `methods` | Subset of the methods enabled on your account (`stripe`, `paypal`); default all enabled. None left → `400`. |
 | `multiUse`, `maxUses`, `maxTotalAmount` | Single-use (default) or reusable; the limits apply to multi-use links only. `maxTotalAmount` counts the **new** payment too: a link with a limit of 100 that has collected 90 takes at most 10 more (see [Limits and extra payments](#limits-and-extra-payments)). |
 | `expiresAt` | Optional ISO date in the future. |
@@ -699,7 +699,7 @@ and `change-plan` from a dashboard login need a fresh "Confirm it's you" grant (
 |-------|----------|-------------|
 | `name` | yes | Shown to customers. |
 | `amount` | yes | Price per cycle, > 0 (whole amounts for whole-unit currencies). There is a ceiling per billing cycle (platform default 25,000 EUR or its equivalent): above it → `400 plan_amount_too_large`. |
-| `currency` | no | Default your account's default currency, else EUR. |
+| `currency` | no | One of the 70 ([list](#currencies-and-conversion)); default your account's default currency, else EUR. Another code (e.g. `HRK`) → `400 Unsupported currency: HRK` (since 26.12.2026). |
 | `interval` | no | `day`, `week`, `month` (default) or `year`. |
 | `intervalCount` | no | Intervals per cycle, default 1. |
 | `description` | no | Shown on the subscribe page. |
@@ -989,7 +989,9 @@ The transaction list (`GET /api/merchant/transactions`) is a dashboard endpoint 
 
 Public helper endpoints (no auth) used by the checkout.
 
-- `GET /api/customer/currencies` → `{ "count": 70, "sources": { … }, "currencies": … }`.
+- `GET /api/customer/currencies` → `{ "count": 70, "sources": { … }, "currencies": … }` — `count` is the number of
+  `currencies` listed (since 26.12.2026; it said 71 before, counting the retired BGN). The Croatian kuna (`HRK`) is not
+  offered: Croatia uses the euro since 1.1.2023, and Stripe and PayPal no longer charge in it.
 - `GET /api/customer/rates` → `{ "base": "USD", "timestamp": 1764489600000, "rates": { … } }`.
 - `GET /api/customer/convert?amount=100&currency=EUR` — always **to USD**:
 

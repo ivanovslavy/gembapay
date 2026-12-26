@@ -60,6 +60,9 @@ the APK and of the signing certificate:
 
 Updates install over the previous version and keep the pairing.
 
+From 0.3.6 the app accepts the GembaPay API only through its known certificate authorities (certificate pinning) and
+blocks screenshots and screen recording of its own screen (amounts, pairing code).
+
 ---
 
 ## Connect the phone

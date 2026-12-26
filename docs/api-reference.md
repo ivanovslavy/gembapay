@@ -827,7 +827,7 @@ Set up in the merchant dashboard; they take the dashboard login, not an API key:
 | Webhook URL, secret, events, test send | `PUT /api/merchant/webhook`, `GET /api/merchant/webhook/settings`, `PUT /api/merchant/webhook/events`, `POST /api/merchant/webhook/rotate-secret`, `POST /api/merchant/webhook/test` — see [webhooks.md](webhooks.md#setup) |
 | Webhook delivery log | `GET /api/merchant/webhooks`, `GET /api/merchant/webhooks/:id` |
 | API keys | `POST /api/merchant/apikeys` (`{ name, environment: "test" \| "live", permissions: [] }`), `GET /api/merchant/apikeys`, `PATCH /api/merchant/apikeys/:keyId/permissions`, `DELETE /api/merchant/apikeys/:keyId` |
-| Transactions, invoices | `GET /api/merchant/transactions`, `GET /api/merchant/invoices` |
+| Transactions, invoices | `GET /api/merchant/transactions` (each row carries `amount` and `currency` — the charged amount in the charge currency — next to `amountEur`), `GET /api/merchant/invoices` |
 | Partner statements | `GET /api/merchant/dashboard/partner-statements?month=YYYY-MM&mode=live\|test`, `GET /api/merchant/dashboard/partner-statements/export?…&format=csv\|pdf&lang=en\|bg\|es` — see [partner-statements.md](partner-statements.md) |
 | Payment methods | `PUT /api/merchant/payment-methods` |
 | Stripe Connect / PayPal onboarding | `/api/stripe/connect/*`, `/api/paypal/onboard`, `/api/paypal/merchant-status` |
@@ -862,7 +862,7 @@ clock, compare in constant time, accept any `v1` (two for 24 h after a secret ro
 | `payment.refunded`, `payment.failed`, `payment.expired` | off |
 | `dispute.created`, `dispute.closed` | off |
 | `subscription.activated`, `subscription.payment`, `subscription.payment_failed`, `subscription.canceled` | on |
-| `subscription.plan_changed`, `subscription.plan_change_scheduled` | off |
+| `subscription.plan_changed`, `subscription.plan_change_scheduled`, `subscription.cancel_scheduled` | off |
 
 ---
 

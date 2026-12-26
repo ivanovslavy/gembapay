@@ -61,7 +61,7 @@ the APK and of the signing certificate:
 Updates install over the previous version and keep the pairing.
 
 From 0.3.6 the app accepts the GembaPay API only through its known certificate authorities (certificate pinning) and
-blocks screenshots and screen recording of its own screen (amounts, pairing code).
+blocks screenshots and screen recording of its own screen (amounts, pairing code). The release build is minified (R8).
 
 ---
 
@@ -76,6 +76,8 @@ The phone receives its own device key. That key can **only** take Tap to Pay pay
 **last 20 Tap to Pay sales** (the list in the app) — it cannot read or change anything else in the account. On the
 phone it is kept encrypted in the Android Keystore and is excluded from backups; GembaPay stores only its hash. The
 dashboard lists every connected phone with the time it was last used, and **Disconnect** revokes it at once.
+**Disconnect this phone** in the app does the same from the phone: it revokes the key on the server and forgets it on
+the phone (offline, the phone still forgets it and asks you to remove it in the dashboard).
 
 Because pairing needs the current password (and the two-factor code with 2FA on), a stolen dashboard session alone
 cannot connect another phone. **All** connected phones are disconnected automatically on a password reset, on
@@ -85,11 +87,16 @@ cannot connect another phone. **All** connected phones are disconnected automati
 
 ## Take a payment
 
-1. Enter the amount in EUR (minimum €0.50) and, optionally, what it is for.
+1. Enter the amount in EUR (minimum €0.50) and, optionally, what it is for. Both `12,50` and `12.50` work, and
+   thousands separators as written in your language (`1.234,50`, `1,234.50`); an ambiguous amount is refused with a
+   clear message.
 2. Tap **Charge**. Stripe's payment screen opens.
 3. The customer holds the card or phone **flat and still on the back of the phone until the beep** (about 2 seconds).
    A phone or watch works best **back to back**, moved slowly — the NFC antennas sit in different places.
 4. The app shows **Paid** and the sale appears in the dashboard.
+
+If the connection drops while a sale is being created, **trying again continues the same sale** (the same payment key
+is reused), and **Cancel sale** cancels exactly that sale — nothing is charged twice and no sale is left open.
 
 If a card is not read (moved too early, or timed out), the app reopens the payment screen for the **same** sale, up to
 two times. A card that was not read never reaches Stripe or the bank, so nothing is charged twice. The merchant can
@@ -106,7 +113,8 @@ bank.
 - Each sale is a payment request with an order id starting with **`TAP-`**, currency EUR.
 - The payment method shows as **Tap to Pay** (`card_present`) or as the wallet used (`google_pay`, `apple_pay`).
 - Refunds: from the dashboard or with `POST /api/v1/refunds` (Refunds API), exactly as for online card payments.
-- Webhooks: the usual `payment.completed` (and `payment.refunded` when it is switched on); the payment metadata carries
+- Webhooks: the usual `payment.completed` (and `payment.refunded` when it is switched on); a sale cancelled in the app
+  sends `payment.expired` (reason `canceled`) when that event is on. The payment metadata carries
   `channel: "tap_to_pay"`. See [Webhooks](webhooks.md).
 
 ---

@@ -604,7 +604,7 @@ them on, but a robust receiver never fails on an event it does not know.
 - **Send test** (Dashboard → Webhooks): sends a sample of the chosen event to your URL with
   `"test": true`, `"testMode": true` and an order id `TEST-WEBHOOK-…`, signed like a real delivery.
   It is sent even if that event is switched off, is tried once, is not retried and not stored in the
-  delivery log. Every one of the 12 events has a sample with the same fields as a real delivery; its
+  delivery log. Every one of the 13 events has a sample with the same fields as a real delivery; its
   `eventId` starts with `evt_test_`. The sample values are illustrative — e.g. the sample
   `payment.completed` has `exchangeRate: 1.087`, while real events use units of the currency per
   1 USD (≈ 0.91 for EUR).

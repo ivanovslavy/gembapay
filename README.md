@@ -71,11 +71,15 @@ account**. GEMBA LTD never holds, controls, or has access to merchant or custome
 
 **Security**
 
-- TLS everywhere, HSTS, strict security headers
+- TLS everywhere, HSTS (one year, all subdomains), strict security headers; a per-response nonce Content Security Policy on gembapay.com
+- Origin servers accept traffic only from Cloudflare, authenticated with GembaPay's own client certificate (Authenticated Origin Pulls)
+- Dashboard sign-in: optional 2FA; a password found in known data breaches (Cloudflare leaked-credentials check) requires an e-mailed one-time code
+- Re-authentication (current password + 2FA code) for connecting Stripe/PayPal, webhook and API-key changes, 2FA changes and pairing a Tap to Pay phone; each change is confirmed by e-mail
 - Signed webhooks (HMAC-SHA256)
 - Scoped API keys, separate test and live credentials
 - Rate limiting and abuse protection
-- Failover infrastructure with PostgreSQL streaming replication
+- Automatic failover to a standby server in a second EU data centre, with split-brain protection (a primary that loses both the witness and the standby turns read-only) and PostgreSQL streaming replication over TLS 1.3 with verified certificates
+- SPF `-all`, DKIM and DMARC `reject` for gembapay.com mail
 
 ---
 
@@ -179,7 +183,10 @@ number in VIES, and sanctions screening of the company and its representative. O
 then verifies their identity with an ID document and a live selfie at Stripe (Stripe Identity) — directly,
 or through a one-time personal link if someone else registered the account. Companies from countries whose
 register cannot be read automatically upload a register extract to Gemba Verify. Merchants upload no
-documents to GembaPay.
+documents to GembaPay. An application with no decision yet is also approved (Full) when the merchant's
+connected **live Stripe account is fully verified by Stripe** (charges and payouts enabled, nothing
+outstanding) — not for high-risk merchants or applications under manual review; a later sanctions match
+found by Gemba Verify still flags the account. Decisions are e-mailed to the merchant.
 
 | Mode    | Live payments |
 | ------- | ------------- |
@@ -195,10 +202,10 @@ Details: [integration guide](docs/integration.md).
 
 | Package                                      | Location                    |
 | -------------------------------------------- | --------------------------- |
-| Node.js SDK — npm package [`gembapay`](https://www.npmjs.com/package/gembapay) | [`packages/npm/`](packages/npm/) |
-| PHP SDK — Composer package [`gembapay/gembapay-php`](https://packagist.org/packages/gembapay/gembapay-php) | Packagist |
-| WooCommerce plugin                            | [`packages/woocommerce/`](packages/woocommerce/) |
-| GembaPay Tap — Android app for Tap to Pay     | [Releases](https://github.com/ivanovslavy/gembapay/releases) (tag `tap-android-v…`) · [guide](docs/tap-to-pay.md) |
+| Node.js SDK — npm package [`gembapay`](https://www.npmjs.com/package/gembapay) 1.9.8 | [`packages/npm/`](packages/npm/) |
+| PHP SDK — Composer package [`gembapay/gembapay-php`](https://packagist.org/packages/gembapay/gembapay-php) 1.4.6 | Packagist |
+| WooCommerce plugin 1.6.6                      | [`packages/woocommerce/`](packages/woocommerce/) |
+| GembaPay Tap 0.3.6 — Android app for Tap to Pay | [Releases](https://github.com/ivanovslavy/gembapay/releases) (tag `tap-android-v…`) · [guide](docs/tap-to-pay.md) |
 
 ---
 

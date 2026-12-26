@@ -24,6 +24,9 @@ If you discover a security vulnerability in GembaPay, please report it responsib
 - API key authentication for merchant requests, with separate test and live credentials
 - Separate authentication for admin functions
 - Optional two-factor authentication (2FA) for merchant dashboard login — authenticator app (TOTP) or 6-digit email code, with one-time backup codes; TOTP secrets are encrypted at rest
+- Leaked-password check at sign-in: Cloudflare compares the credentials (hashed) with known data breaches; when the password has leaked, the sign-in also needs a one-time code e-mailed to the account (even without 2FA), the dashboard shows a notice until the password is changed, and a warning e-mail is sent (at most once per 24 h). The signal can only add a step, never remove one
+- Re-authentication for sensitive actions: connecting or disconnecting Stripe or PayPal, changing the webhook URL or secret, creating API keys or changing their permissions, turning 2FA on or off and pairing a Tap to Pay phone need the current password (and the 2FA code when 2FA is on); a confirmation is valid for 10 minutes and every such change is confirmed by e-mail
+- Sign-in and code endpoints are rate-limited at Cloudflare and protected by Cloudflare Turnstile
 
 **Data Protection**
 - TLS/HTTPS encryption for all traffic
@@ -36,6 +39,14 @@ If you discover a security vulnerability in GembaPay, please report it responsib
 - CORS policy enforcement
 - Input validation and sanitization
 - SQL injection prevention (Prisma ORM)
+
+**Infrastructure**
+- Every host is served through Cloudflare (WAF, DDoS protection, TLS 1.3); the origin servers accept HTTPS only from Cloudflare, authenticated with GembaPay's own client certificate (Authenticated Origin Pulls with a GembaPay certificate authority, not Cloudflare's shared certificate)
+- HSTS for one year on all subdomains; a strict Content Security Policy with a new nonce on every response on gembapay.com; the hosted checkout cannot be framed
+- SPF `-all`, DKIM and DMARC `reject` for gembapay.com, MTA-STS enforced
+- Automatic failover to a standby server in a second EU data centre, confirmed by an independent witness and Cloudflare health checks; a primary that can reach neither the witness nor the standby turns read-only within 45 seconds (split-brain protection)
+- Database replication over TLS 1.3 with certificates verified on both sides against GembaPay's own certificate authority; an alert when the standby falls behind; encrypted backups kept off-site
+- The GembaPay Tap app (0.3.6) pins the API's certificate authorities, blocks screen capture, and "Disconnect this phone" revokes the phone's key on the server
 
 **Webhook Security**
 - HMAC-SHA256 signature verification on every outgoing event

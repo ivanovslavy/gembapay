@@ -35,6 +35,12 @@ This guide walks you through integrating GembaPay into your website or applicati
 4. **Forgot password?** on the sign-in page e-mails a 6-digit code (valid 10 minutes) to the account's address;
    enter it with your new password. With an authenticator app as two-factor, its code is needed too. All devices
    are signed out, and you get a "your password was changed" e-mail. Entering the code also confirms the e-mail.
+5. **Leaked password.** If Cloudflare finds the password you sign in with in known data breaches, the sign-in
+   also asks for a one-time code e-mailed to you (even without two-factor), the dashboard shows a notice until
+   you change the password, and you get a warning e-mail.
+6. **Sensitive changes** — connecting or disconnecting Stripe or PayPal, the webhook URL or secret, API keys and
+   their permissions, two-factor on/off, pairing a Tap to Pay phone — ask for your current password again (and
+   your two-factor code when it is on); the confirmation lasts 10 minutes and every change is confirmed by e-mail.
 
 You can build and test right away with a **test** API key. **Live** keys only work once your KYC
 is approved — until then a live key answers `403` with `"code": "kyc_required"`.
@@ -80,8 +86,17 @@ joint representation. A decision usually takes minutes:
   country without an online register and no approved register extract yet) → **approved, Limited** (see below);
 - sanctions match, or a deleted or insolvent company → **rejected**;
 - missing or failed data → no decision yet: the dashboard shows the reasons, fix them and resubmit.
+- **Stripe already verified you:** an application with no decision yet is also **approved, Full** when the
+  Stripe account you connected is a **live** account fully verified by Stripe (charges and payouts enabled,
+  details submitted, nothing currently or past due). This does not apply to high-risk accounts or to an
+  application under review by a person, and it never overwrites a decision; a later sanctions match or a
+  deleted company found by Gemba Verify still flags the account, and if Stripe later restricts the account,
+  live payments are paused.
 
-High-risk accounts are always reviewed by a person, and GembaPay can review or change any decision manually.
+The decision is e-mailed to you (in the dashboard's language: English, Bulgarian or Spanish). A rejected
+application can be corrected and submitted again **up to three times**; after the third rejection a person
+reviews it and may return it to you for correction. High-risk accounts are always reviewed by a person, and
+GembaPay can review or change any decision manually.
 
 **Modes:**
 
@@ -152,6 +167,9 @@ In your merchant dashboard:
 1. **Stripe:** complete Stripe Connect onboarding (Settings → Payment Methods → Stripe)
 2. **PayPal:** complete PayPal onboarding (Settings → Payment Methods → PayPal)
 3. Enable the methods you want to offer.
+
+If you disconnect GembaPay from inside your Stripe Dashboard, GembaPay is notified, marks Stripe as **not
+connected** and stops offering it at checkout until you connect again.
 
 At least one connected **and** enabled method is required — **also in test mode**. Without one,
 `POST /api/merchant/payment-request` answers `400` with `"code": "NO_PAYMENT_METHOD"`.
@@ -279,7 +297,7 @@ Subscription ACTIVE — charged each cycle (Stripe Billing / GembaPay for PayPal
         │
         ▼
 Customer cancels via Manage page (cancel-at-period-end)
-        │
+        │   → subscription.cancel_scheduled (opt-in webhook)
         ▼
 Active until end of paid period, then STOPS
 ```
@@ -308,6 +326,7 @@ Cancellation is **cancel-at-period-end**: the subscription stays active until th
 ### Fees and Records
 
 - GembaPay's platform fee for subscriptions (Stripe or PayPal) is **1% per billing cycle, no fixed part** (one-off payments: 1% + €0.20). It is collected on every billing cycle, automatically, as a Stripe application fee or a PayPal platform fee.
+- A billing cycle can be refunded from the dashboard in the plan's currency — card cycles through the cycle's Stripe invoice payment, PayPal cycles including renewals of older subscriptions billed by PayPal itself. Refunds made directly in your Stripe or PayPal account are recognised too.
 - Each successful billing cycle is recorded in the merchant's **Transactions** and fires the merchant's **`subscription.payment`** webhook. Subscriptions use dedicated `subscription.*` events with a flat payload (no `orderId`), **not** `payment.completed` — see [Webhooks](webhooks.md#subscription-events).
 
 ### For Developers
